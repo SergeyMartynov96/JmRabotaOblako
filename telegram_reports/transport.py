@@ -26,7 +26,7 @@ def album_rejection(payload):
     return None
 
 class BotClient:
-    METHODS={'getMe','getWebhookInfo','getUpdates','sendMessage','sendMediaGroup'}
+    METHODS={'copyMessages','getMe','getWebhookInfo','getUpdates','sendMessage','sendMediaGroup'}
     def __init__(self,token):
         if not token:raise BotError('TELEGRAM_BOT_TOKEN must be configured in Actions Secrets')
         self._token=token
