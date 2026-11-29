@@ -134,7 +134,7 @@ def branches_for_delivery(branches,attempted,retry_branch='none'):
     return [branch for branch in branches if branch.department not in attempted or branch.name==retry_branch or retry_branch=='all']
 
 
-def deliver_albums(collected,bot,recipient,day):
+def deliver_albums(collected,bot,recipient,day,*,include_secondary=False):
     failures=[]
     for branch,images,text in collected:
         if reporting_day()!=day:raise StructureError('Report day changed before delivery')
@@ -154,6 +154,12 @@ def deliver_albums(collected,bot,recipient,day):
             continue
         receipt.write_text(json.dumps({'day':str(day),'branch':branch.name,'status':'accepted','images':accepted}))
         print(json.dumps({'branch':branch.name,'album_accepted':True,'images':accepted}),flush=True)
+        if include_secondary:
+            from .secondary import deliver
+            try:deliver(branch,images,text,bot,recipient,day)
+            except Exception:
+                failures.append(branch.name+' secondary')
+                print(json.dumps({'secondary_album_failed':True,'branch':branch.name}),flush=True)
     if failures:raise BotError('Telegram albums not confirmed: '+', '.join(failures))
 
 
@@ -232,7 +238,7 @@ def main():
                     raise
                 finally:bi.close();browser.close()
             preflight(collected,branches)
-            if args.operation=='deliver':deliver_albums(collected,bot,recipient,day)
+            if args.operation=='deliver':deliver_albums(collected,bot,recipient,day,include_secondary=True)
             print(json.dumps({'branches_collected':len(collected),'images_per_branch':8,'operation':args.operation}),flush=True)
         finally:
             if public:
