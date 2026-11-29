@@ -49,7 +49,7 @@ jobs:
           from telegram_reports.secondary import BINDING,receipt_name
           if BINDING.exists():
               with open(os.environ['GITHUB_OUTPUT'],'a') as output:
-                  for ident in [401, 140]:output.write(str(ident)+'name='+receipt_name(reporting_day(),ident)+'\n')
+                  for ident in [401, 140]:output.write('store_'+str(ident)+'='+receipt_name(reporting_day(),ident)+'\n')
           PYSECONDARY
       - name: Record local report day
         id: day
@@ -85,13 +85,13 @@ jobs:
         if: always() && hashFiles('secondary-receipts/401.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ steps.secondary.outputs['401name'] }}
+          name: ${{ steps.secondary.outputs['store_401'] }}
           path: secondary-receipts/401.json
           retention-days: 14
       - name: Secondary delivery receipt 140
         if: always() && hashFiles('secondary-receipts/140.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ steps.secondary.outputs['140name'] }}
+          name: ${{ steps.secondary.outputs['store_140'] }}
           path: secondary-receipts/140.json
           retention-days: 14
