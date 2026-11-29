@@ -1,0 +1,31 @@
+name: LifeMart copy owner-forwarded reports to authorized recipient
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lifemart-copy-forwarded-reports
+  cancel-in-progress: false
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install cryptography==50.0.0
+      - name: Copy five verified forwarded albums
+        id: copy
+        run: python3 -m telegram_reports.copy_forwarded
+      - name: Preserve copy attempt receipt
+        if: always() && hashFiles('telegram-copy-receipt.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.copy.outputs.receipt }}
+          path: telegram-copy-receipt.json
+          retention-days: 14
