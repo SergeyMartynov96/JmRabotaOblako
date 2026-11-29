@@ -102,7 +102,7 @@ def main():
                     arm_failed_cleanup(bi);raise
                 finally:bi.close();browser.close()
             if reporting_day()!=day:raise StructureError('Report day changed before sending')
-            if args.operation=='deliver':deliver_albums(albums,bot,recipient,day)
+            if args.operation=='deliver':deliver_albums(albums,bot,recipient,day,include_secondary=True)
             print(json.dumps({'branches_collected':len(albums),'images_per_branch':4,'operation':args.operation}),flush=True)
         finally:
             if public:seal_tree(root,public,'review.enc.json')

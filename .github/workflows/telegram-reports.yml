@@ -51,6 +51,17 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install playwright==1.62.0 cryptography==50.0.0 Pillow==13.0.0 pypdfium2==5.14.0
+      - name: Prepare private secondary receipt names
+        id: secondary
+        run: |
+          python3 - <<'PYSECONDARY'
+          import os
+          from daily_metrics.run import reporting_day
+          from telegram_reports.secondary import BINDING,receipt_name
+          if BINDING.exists():
+              with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+                  for ident in [115, 153, 357]:output.write(str(ident)+'name='+receipt_name(reporting_day(),ident)+'\n')
+          PYSECONDARY
       - name: Record local report day
         id: day
         run: echo "date=$(TZ=Asia/Yekaterinburg date -d yesterday +%F)" >> "$GITHUB_OUTPUT"
@@ -89,4 +100,25 @@ jobs:
         with:
           name: telegram-attempt-${{ steps.day.outputs.date }}-357
           path: telegram-receipts/357.json
+          retention-days: 14
+      - name: Secondary delivery receipt 115
+        if: always() && hashFiles('secondary-receipts/115.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.secondary.outputs['115name'] }}
+          path: secondary-receipts/115.json
+          retention-days: 14
+      - name: Secondary delivery receipt 153
+        if: always() && hashFiles('secondary-receipts/153.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.secondary.outputs['153name'] }}
+          path: secondary-receipts/153.json
+          retention-days: 14
+      - name: Secondary delivery receipt 357
+        if: always() && hashFiles('secondary-receipts/357.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.secondary.outputs['357name'] }}
+          path: secondary-receipts/357.json
           retention-days: 14

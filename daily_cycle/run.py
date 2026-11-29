@@ -135,6 +135,9 @@ def report_delivery_confirmed(day):
         if (receipt.get('status')!='accepted' or receipt.get('day')!=str(yesterday)
             or receipt.get('branch')!=branch.name or receipt.get('images')!=images):raise DeliveryError(branch.name)
 
+    from telegram_reports.secondary import confirm_all
+    confirm_all(yesterday,[(branch,images) for branch,images,prefix,file in groups])
+
 
 def failure_location(log):
     """Extract only approved shop/metric labels, never source values or raw errors."""

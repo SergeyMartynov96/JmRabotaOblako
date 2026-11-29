@@ -96,7 +96,7 @@ class Cycle(unittest.TestCase):
         for branch,images,prefix,file in groups:
             responses.extend([{'artifacts':[{'id':branch.department,'name':f'{prefix}-2026-11-26-{branch.department}','workflow_run':{'id':9}}]}, {'path':'.github/workflows/'+file,'head_branch':'main'}])
             receipts.append({'status':'accepted','branch':branch.name,'day':'2026-11-26','images':images})
-        with patch.object(run,'api',side_effect=responses),patch.object(run,'read_delivery_receipt',side_effect=receipts) as read:
+        with patch('telegram_reports.secondary.confirm_all'),patch.object(run,'api',side_effect=responses),patch.object(run,'read_delivery_receipt',side_effect=receipts) as read:
             run.report_delivery_confirmed(dt.date(2026,11,27));self.assertEqual(read.call_count,5)
     def test_success_messages_identify_every_scope(self):
         for branch in ['АВ12','М42','Г34','Х76','К44']:self.assertIn(branch,run.success_message('morning'))
