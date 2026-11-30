@@ -9,6 +9,34 @@ spec.loader.exec_module(module)
 
 
 class ReadOnlyChecks(unittest.TestCase):
+    def test_sheet_transient_failure_reads_fresh_export(self):
+        from unittest.mock import MagicMock, patch
+        import urllib.error
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.headers = {'Content-Type': 'text/csv'}
+        response.read.return_value = 'x,Дата\n,01.12.2026'.encode()
+        error = urllib.error.HTTPError('private-url', 503, 'private-body', {}, None)
+        with patch.object(module.urllib.request, 'urlopen', side_effect=[error, response]) as fetch, patch.object(module.time, 'sleep') as sleep:
+            header, rows = module.spreadsheet('test', '0')
+        self.assertEqual(header[1], 'Дата')
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertNotEqual(fetch.call_args_list[0].args[0], fetch.call_args_list[1].args[0])
+        sleep.assert_called_once_with(2)
+
+    def test_sheet_permanent_error_and_exhausted_timeout_stop(self):
+        from unittest.mock import patch
+        import urllib.error
+        for failure, count, message in [
+            (urllib.error.HTTPError('private-url', 403, 'private-body', {}, None), 1, 'HTTP 403'),
+            (TimeoutError(), 3, 'network'),
+        ]:
+            with self.subTest(message=message), patch.object(module.urllib.request, 'urlopen', side_effect=failure) as fetch, patch.object(module.time, 'sleep'):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    module.spreadsheet('test', '0')
+                self.assertEqual(fetch.call_count, count)
+
     def test_write_endpoints_rejected_before_network(self):
         client = module.ReadOnlySU()
         for path in ("/turnover/supplyRequest/edit/123", "/site/logout", "https://example.com/"):

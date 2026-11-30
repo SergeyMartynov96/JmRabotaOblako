@@ -196,11 +196,27 @@ class ReadOnlySU:
 
 
 def spreadsheet(ident, gid):
-    url = f"https://docs.google.com/spreadsheets/d/{ident}/export?format=csv&gid={gid}&cachebust={time.time_ns()}"
-    with urllib.request.urlopen(url, timeout=35) as response:
-        if "csv" not in response.headers.get("Content-Type", ""):
-            raise RuntimeError("Spreadsheet did not return CSV")
-        rows = list(csv.reader(io.StringIO(response.read().decode("utf-8-sig"))))
+    # Retry only the read, never a sheet write or a supplier request mutation.
+    # Re-fetch a fresh export; stale rows must not pass the pre-write checks.
+    for attempt in range(3):
+        url = f"https://docs.google.com/spreadsheets/d/{ident}/export?format=csv&gid={gid}&cachebust={time.time_ns()}"
+        try:
+            with urllib.request.urlopen(url, timeout=35) as response:
+                if "csv" not in response.headers.get("Content-Type", ""):
+                    raise RuntimeError("Spreadsheet did not return CSV")
+                rows = list(csv.reader(io.StringIO(response.read().decode("utf-8-sig"))))
+            break
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+            exc.close()
+            print(f'Spreadsheet read failed: HTTP {code}; attempt={attempt + 1}/3', flush=True)
+            if code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise RuntimeError(f'Spreadsheet read failed: HTTP {code}') from None
+        except (TimeoutError, urllib.error.URLError):
+            print(f'Spreadsheet read failed: network; attempt={attempt + 1}/3', flush=True)
+            if attempt == 2:
+                raise RuntimeError('Spreadsheet read failed: network') from None
+        time.sleep(2 ** (attempt + 1))
     header = next((row for row in rows if len(row) > 1 and row[1] == "Дата"), None)
     if not header:
         raise RuntimeError("Spreadsheet headers missing")
