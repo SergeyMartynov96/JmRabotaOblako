@@ -79,7 +79,7 @@ class SUReports:
             raise ValueError('Only login and revenue report POST allowed')
         encoded=urllib.parse.urlencode(data,doseq=True).encode() if data is not None else None
         fast=urllib.parse.urlsplit(path).path=='/site/login'
-        report=urllib.parse.urlsplit(path).path in (REVENUE,WRITEOFF)
+        report=urllib.parse.urlsplit(path).path in (REVENUE,WRITEOFF,'/turnover/waybill/report')
         attempts=3 if fast or report else 1
         report_budget=660 if path==REVENUE else 180
         report_socket=600 if path==REVENUE else 45

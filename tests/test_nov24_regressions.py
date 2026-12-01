@@ -18,6 +18,31 @@ class SourceRecovery(unittest.TestCase):
         self.assertEqual(client.opener.open.call_count,2)
         self.assertTrue(all(c.kwargs['timeout']<=600 for c in client.opener.open.call_args_list))
 
+    def test_invoice_timeout_retries_same_read_and_forbidden_does_not(self):
+        import urllib.error
+        for failure, attempts in [(TimeoutError(),2), (urllib.error.HTTPError('private',403,'private',{},None),1)]:
+            client=SUReports();client.opener=Mock()
+            response=Mock();response.read1.side_effect=[b'<table>ok</table>',b'']
+            context=Mock();context.__enter__=Mock(return_value=response);context.__exit__=Mock(return_value=False)
+            client.opener.open.side_effect=[failure,context]
+            path='/turnover/waybill/report?date=test'
+            if attempts==1:
+                with self.assertRaises(urllib.error.HTTPError):client.request(path)
+            else:self.assertEqual(client.request(path),'<table>ok</table>')
+            self.assertEqual(client.opener.open.call_count,attempts)
+            self.assertTrue(all(c.kwargs['timeout']<=45 for c in client.opener.open.call_args_list))
+
+    def test_workshop_other_is_exactly_mapped_and_combined(self):
+        from decimal import Decimal
+        result=bi_reasons({'result':[{'data':[
+            {'reason':'Цеховое питание','p':.008},
+            {'reason':'Цеховое питание Прочие','p':.002},
+        ]}]},'p')
+        self.assertEqual(result['workshop'],Decimal('1.000'))
+        self.assertEqual(result.unmapped,[])
+        with self.assertRaises(Exception):
+            bi_reasons({'result':[{'data':[{'reason':'Цеховое питание','p':.008}]*2}]},'p')
+
     def test_late_native_evening_runs_do_not_apply_next_day(self):
         for scope in ('К44','Х76'):
             late=resolve('schedule',requested_at='2026-11-23T22:19:39Z',scope=scope)
