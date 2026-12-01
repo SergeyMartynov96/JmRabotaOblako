@@ -6,7 +6,7 @@ from .core import StructureError,text,value,date_matches
 
 REASON_ALIASES={
     'sg_purchase':('сг закуп','срок годности закуп'),
-    'workshop':('цех','цеховое питание'),
+    'workshop':('цех','цеховое питание','цеховое питание прочие'),
     'consumables':('расходка','расходные материалы'),
     'damage':('порча','брак','брак рц'),
     'marketing':('маркетинг',),
@@ -155,7 +155,7 @@ def bi_reasons(payload,metric):
             if raw in ('брак','бракрц'):
                 values.has_defect=True
                 values['raw_defect']=values.get('raw_defect',Decimal(0))+result
-        elif name=='tasting':
+        elif name in ('tasting','workshop'):
             # Owner maps training into tasting, including days with both causes.
             values[name]=values.get(name,Decimal(0))+result
         else:
