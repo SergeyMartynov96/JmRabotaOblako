@@ -52,8 +52,34 @@ class Client(ReportSUReports):
                 return html
             except Exception as exc:
                 if not transient_browser_error(exc):raise
-                if attempt:raise ConnectionError('Writeoff report transport unavailable') from None
+                if attempt:
+                    return self.http_writeoff(url,deadline)
                 print('SU: retrying writeoff within the three-minute budget',flush=True)
+
+    def http_writeoff(self,url,deadline):
+        """Same verified cookies and exact read, within the original time budget."""
+        print('SU: retrying writeoff through the verified HTTP session',flush=True)
+        for attempt in range(2):
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise ConnectionError('Writeoff report deadline exhausted')
+            try:
+                with self.opener.open(url,timeout=min(45,remaining)) as response:
+                    observed=urllib.parse.urlsplit(response.geturl())
+                    if (observed.scheme,observed.netloc,observed.path)!=('https','su.lifemart.ru',WRITEOFF):
+                        raise StructureError('Writeoff response left the approved endpoint')
+                    chunks=[]
+                    while time.monotonic()<deadline:
+                        chunk=response.read1(65536)
+                        if not chunk:break
+                        chunks.append(chunk)
+                    else:raise ConnectionError('Writeoff report deadline exhausted')
+                    html=b''.join(chunks).decode()
+                    if 'LoginForm[password]' in html:raise StructureError('Writeoff session expired')
+                    return html
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (429,500,502,503,504) or attempt:raise
+            except (TimeoutError,urllib.error.URLError):
+                if attempt:raise ConnectionError('Writeoff report transport unavailable') from None
 
     def browser_revenue(self,params):
         expected={'department[]','brandId','format','date_s','date_do','day_of_week[]','night'}

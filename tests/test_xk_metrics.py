@@ -56,6 +56,25 @@ class SeparateStoreMetrics(unittest.TestCase):
         self.assertLessEqual(call.kwargs['timeout'],120000)
         client.report_context.request.post.assert_not_called()
 
+    def test_writeoff_http_fallback_keeps_scope_and_original_deadline(self):
+        from unittest.mock import MagicMock
+        from xk_metrics.sources import Client
+        from daily_metrics.io import SU,WRITEOFF
+        client=Client();client._authenticated=True;client.report_context=MagicMock();client.opener=MagicMock()
+        client.report_context.request.get.side_effect=ConnectionError('reset')
+        response=client.opener.open.return_value.__enter__.return_value
+        response.geturl.return_value=SU+WRITEOFF
+        response.read1.side_effect=[b'complete-writeoff',b'']
+        with patch('xk_metrics.sources.time.monotonic',return_value=10):
+            self.assertEqual(client.writeoff(STORES['К44'].branch,dt.date(2026,11,30)),'complete-writeoff')
+        self.assertEqual(client.report_context.request.get.call_count,2)
+        self.assertEqual(client.opener.open.call_args.args[0],client.report_context.request.get.call_args.args[0])
+        self.assertLessEqual(client.opener.open.call_args.kwargs['timeout'],45)
+        client.opener.reset_mock()
+        with patch('xk_metrics.sources.time.monotonic',return_value=190):
+            with self.assertRaises(ConnectionError):client.http_writeoff(SU+WRITEOFF,190)
+        client.opener.open.assert_not_called()
+
     def test_writeoff_does_not_retry_forbidden(self):
         from unittest.mock import MagicMock
         from xk_metrics.sources import Client
