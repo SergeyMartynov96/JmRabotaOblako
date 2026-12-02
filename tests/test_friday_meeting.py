@@ -102,5 +102,44 @@ class FridayMeetingTests(unittest.TestCase):
         self.assertEqual(sum(c.reason == 'refresh_complete_previous_week' for c in changes), 15)
 
 
+class WeeklyAutomationTests(unittest.TestCase):
+    def test_literal_facts_exclude_formulas_and_keep_zero(self):
+        from friday_meeting.sources import actual_total
+        self.assertEqual(actual_total(['=5000','0','1 234','—','800']),2034)
+
+    def test_copy_metadata_retains_formula_distinction(self):
+        from friday_meeting.native import parse_clipboard,literal
+        html='<table><tr><td data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:800}">800</td><td data-sheets-formula="=800" data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:800}">800</td></tr></table>'
+        cells=parse_clipboard(html,1,2)[0]
+        self.assertEqual([literal(c) for c in cells],['800','=800'])
+        with self.assertRaises(StructureError):parse_clipboard(html,2,2)
+        with self.assertRaises(StructureError):parse_clipboard('<table><tr><td>800</td></tr></table>',1,1)
+
+    def test_purchase_formula_keeps_header_divisor(self):
+        from friday_meeting.writer import shift_formula
+        self.assertEqual(shift_formula('=F56/F1',55,56,plan=True),'=F57/F1')
+        self.assertEqual(shift_formula('=$F56/$F$1',55,56,plan=True),'=$F57/$F$1')
+        self.assertEqual(shift_formula('=C56-B56',55,56),'=C57-B57')
+
+    def test_historical_current_week_rejected(self):
+        from friday_meeting.writer import active_rows
+        rows=fixture();rows[6][0]='51'
+        with self.assertRaises(StructureError):active_rows(rows,0,0,Periods.for_day(dt.date(2026,12,3)))
+
+    def test_dessert_category_exact_not_generic(self):
+        from friday_meeting.sources import dessert_metrics
+        data={'result':[{'data':[{'second_product_category':'Десерты','Продажи руб':100,'Списания, %':0.02}]}]}
+        with self.assertRaises(StructureError):dessert_metrics(data)
+        data['result'][0]['data'][0]['second_product_category']='Торты, десерты'
+        self.assertEqual(dessert_metrics(data)['writeoff'],Decimal('2.00'))
+
+    def test_weighted_food_writeoff(self):
+        from friday_meeting.sources import food_totals
+        records=[dict(revenue=Decimal(100),writeoff=Decimal(10),procurement=Decimal(50),invoices=Decimal(45),osa=Decimal('.4'),sg=Decimal('.03')) for _ in range(7)]
+        records[0]['revenue']=Decimal(1000);records[0]['writeoff']=Decimal(0)
+        self.assertEqual(food_totals(records)['writeoff'],Decimal('.0375'))
+        with self.assertRaises(StructureError):food_totals(records[:6])
+
+
 if __name__ == '__main__':
     unittest.main()
