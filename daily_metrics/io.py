@@ -174,11 +174,25 @@ class RevenueSheet:
     """Can edit only the configured revenue tab and cells explicitly allowed by runner."""
     def __init__(self,browser,branch,day):
         self.branch=branch;self.day=day;self.allowed=set();self.anchors={}
-        self.page=browser.new_page()
-        self.page.context.grant_permissions(['clipboard-read','clipboard-write'],origin='https://docs.google.com')
-        self.page.goto(f'https://docs.google.com/spreadsheets/d/{branch.book}/edit?gid={branch.revenue_gid}',
-                       wait_until='domcontentloaded',timeout=60000)
-        self.page.locator('#t-name-box').wait_for(timeout=45000)
+        from playwright.sync_api import TimeoutError as BrowserTimeout
+        deadline=time.monotonic()+180
+        for attempt in range(2):
+            self.page=browser.new_page()
+            try:
+                self.page.context.grant_permissions(['clipboard-read','clipboard-write'],origin='https://docs.google.com')
+                self.page.bring_to_front()
+                remaining=lambda: max(1,int((deadline-time.monotonic())*1000))
+                self.page.goto(f'https://docs.google.com/spreadsheets/d/{branch.book}/edit?gid={branch.revenue_gid}',
+                               wait_until='domcontentloaded',timeout=min(60000,remaining()))
+                self.page.locator('#t-name-box').wait_for(timeout=min(45000,remaining()))
+                return
+            except (BrowserTimeout,TimeoutError):
+                self.page.close()
+                if attempt or time.monotonic()>=deadline:raise
+                print(branch.name+': retrying incomplete Sheets editor opening before any writes',flush=True)
+            except Exception:
+                self.page.close()
+                raise
     def refresh(self):
         return csv_sheet(self.branch.book,self.branch.revenue_gid)
     def select(self,cell):
