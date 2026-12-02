@@ -46,7 +46,12 @@ def extend_summary(editor,kind,periods):
         _,current=active_rows(rows,h,c,periods)
         target=current+1
         following=str(periods.following.isocalendar().week)
-        if value(rows,target,c).strip()==following:continue
+        if value(rows,target,c).strip()==following:
+            existing=editor.copy_matrix(target,c,1,width)[0]
+            calculated=(3,7,8) if dessert else (3,9,11,12)
+            if any(not existing[i].formula for i in calculated):
+                raise StructureError('Existing next-week calculated formula missing')
+            continue
         if any(value(rows,target,x).strip() for x in range(c,c+width)):
             raise StructureError(name+': extension row occupied')
         cells,formulas=native_formulas(editor,current,c,width)
@@ -59,7 +64,7 @@ def extend_summary(editor,kind,periods):
             if value(after,target+2,c)!=before or any(value(after,target+1,x).strip() for x in range(c,c+width)):
                 raise StructureError('Native separator insertion not verified')
         source=a1(current,c)+':'+a1(current,c+width-1)
-        editor.copy_to(source,a1(target,c))
+        editor.copy_to(source,a1(target,c),format_only=True)
         revenue_offset=5 if dessert else 7
         facts={2,4,6} if dessert else {2,4,5,6,8,10}
         record=['']*width
@@ -142,9 +147,7 @@ def extend_top(editor,periods):
     if end is None:raise StructureError('Last TOP structural summary missing')
     if any(value(rows,r,x).strip() for r in range(top,end+1) for x in range(target,target+10)):
         raise StructureError('TOP destination occupied')
-    # A range beyond the current grid causes Sheets to offer an expansion; do
-    # not approve unexpected dialogs. Copy a full existing ten-column range and
-    # paste to its immediate right. Native Sheets expands pasted ranges itself.
+    editor.append_week_columns(c)
     editor.copy_to(a1(top,c)+':'+a1(end,c+9),a1(top,target))
     headers=[r for r in range(top,end) if compact(value(rows,r,c)).startswith('топ')]
     expected={}

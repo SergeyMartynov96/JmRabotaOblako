@@ -78,15 +78,25 @@ class NativeSheet(RevenueSheet):
         self.page.keyboard.press('Escape')
     def clear(self,area):
         self.select(area);self.page.keyboard.press('Backspace');self.page.wait_for_timeout(300)
-    def copy_to(self,source,destination):
+    def copy_to(self,source,destination,*,format_only=False):
         self.select(source);self.page.keyboard.press('Control+C');self.page.wait_for_timeout(300)
-        self.select(destination);self.page.keyboard.press('Control+V');self.page.wait_for_timeout(500)
+        self.select(destination);self.page.keyboard.press('Control+Alt+V' if format_only else 'Control+V');self.page.wait_for_timeout(500)
         self.page.keyboard.press('Escape')
     def insert_row(self,row):
         # Sheets native shortcut: insert rows above the selected whole row.
         self.select(f'{row+1}:{row+1}')
         self.page.keyboard.press('Control+Alt+Equal')
         self.page.wait_for_timeout(1200)
+    def append_week_columns(self,col):
+        # Official Sheets/Chrome shortcut: Insert -> Columns -> right.
+        first=a1(0,col)[:-1];last=a1(0,col+9)[:-1]
+        self.select(first+':'+last)
+        self.page.keyboard.press('Alt+i')
+        self.page.keyboard.press('c');self.page.keyboard.press('o')
+        self.page.wait_for_timeout(1000)
+        blank=self.copy_matrix(0,col+10,1,10)
+        if any(c.text or c.formula for c in blank[0]):
+            raise StructureError('TOP new columns are not empty')
     def await_cells(self,expected,*,formulas=False):
         """One CSV export per attempt validates all bounded scalar writes together."""
         for attempt in range(5):

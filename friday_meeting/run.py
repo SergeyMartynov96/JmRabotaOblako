@@ -45,11 +45,15 @@ def main():
             browser=pw.chromium.launch(headless=not bool(os.getenv('DISPLAY')),executable_path=shutil.which('google-chrome'))
             try:
                 phase='источники пяти магазинов и BI десертов'
-                food,dessert,tops=collect(browser,periods)
+                def progress(stage):
+                    nonlocal phase
+                    phase=stage
+                food,dessert,tops=collect(browser,periods,progress=progress)
                 result['stores_validated']=len(food)
                 result['top_observations']=len(tops)
                 if args.operation=='apply':
                     phase='запись и проверка трёх вкладок'
+                    result['writes']=None  # Partial writes are unknown until the full batch is verified.
                     counts=apply(browser,periods,food,dessert,tops)
                     result.update(counts)
                     result['writes']=counts['summary_cells']+counts['top_cells']
