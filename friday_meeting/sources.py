@@ -134,7 +134,7 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
             records.append(rec)
         food[name]=food_totals(records)
         if dessert_start is not None:
-            if not any(w in value(proc,header,dessert_end).casefold() for w in ('сумма','итог')):
+            if not any(w in value(proc,header,dessert_end).casefold() for w in ('сумма','итог','день')):
                 raise StructureError(name+': dessert supplier boundary changed')
             source=NativeSheet(browser,branch.book,branch.procurement_gid)
             try:
