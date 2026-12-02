@@ -125,13 +125,16 @@ def collect(browser,periods,*,reader=csv_sheet):
             rec={k:number(value(rows,*fields[k])) for k in ('revenue','writeoff','invoices')}
             osa=value(rows,*fields['osa20'])
             rec['osa']=fraction(osa) if '%' in osa else number(osa)/100
-            sg=[fraction(value(rows,*p)) if '%' in value(rows,*p) else number(value(rows,*p))/100 for p in reasons]
-            if len(set(sg))!=1:raise StructureError(name+': repeated SG totals disagree')
+            sg_raw=[value(rows,*p).strip() for p in reasons if value(rows,*p).strip()]
+            sg=[fraction(raw) if '%' in raw else number(raw)/100 for raw in sg_raw]
+            if not sg or len(set(sg))!=1:raise StructureError(name+': repeated SG totals disagree')
             rec['sg']=sg[0]
             rec['procurement']=number(value(proc,positions[day],food_end))
             records.append(rec)
         food[name]=food_totals(records)
         if dessert_start is not None:
+            if not any(w in value(proc,header,dessert_end).casefold() for w in ('сумма','итог')):
+                raise StructureError(name+': dessert supplier boundary changed')
             source=NativeSheet(browser,branch.book,branch.procurement_gid)
             try:
                 # A single bounded clipboard snapshot keeps formulas distinct from facts.

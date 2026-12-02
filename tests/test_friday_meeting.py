@@ -141,5 +141,28 @@ class WeeklyAutomationTests(unittest.TestCase):
         with self.assertRaises(StructureError):food_totals(records[:6])
 
 
+class WeeklyTriggerTests(unittest.TestCase):
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+        self.now=dt.datetime(2026,12,3,16,30,tzinfo=ZoneInfo('Asia/Yekaterinburg'))
+        self.event={'workflow_run':{'created_at':'2026-12-03T11:00:00Z','repository':{'full_name':'owner/repo'},'head_branch':'main','path':'.github/workflows/daily-cycle.yml','name':'LifeMart three daily cycles','display_title':'LifeMart cycle suppliers','event':'workflow_dispatch','status':'completed','conclusion':'success'}}
+    def test_existing_thursday_supplier_signal(self):
+        from friday_meeting.trigger import eligible,ready_at
+        self.assertTrue(eligible(self.event,'owner/repo',self.now))
+        self.assertEqual(ready_at(self.now).hour,17)
+    def test_other_days_and_old_signal_do_not_run(self):
+        from friday_meeting.trigger import eligible
+        self.assertFalse(eligible(self.event,'owner/repo',self.now+dt.timedelta(days=1)))
+        self.event['workflow_run']['created_at']='2026-12-02T11:00:00Z'
+        self.assertFalse(eligible(self.event,'owner/repo',self.now))
+    def test_foreign_verify_and_status_signals_rejected(self):
+        from friday_meeting.trigger import eligible
+        import copy
+        for key,v in [('head_branch','feature/other'),('display_title','LifeMart cycle suppliers (verify)'),('display_title','LifeMart cycle suppliers (status)'),('event','pull_request'),('path','.github/workflows/other.yml')]:
+            event=copy.deepcopy(self.event);event['workflow_run'][key]=v
+            self.assertFalse(eligible(event,'owner/repo',self.now))
+        self.assertFalse(eligible(self.event,'someone/else',self.now))
+
+
 if __name__ == '__main__':
     unittest.main()
