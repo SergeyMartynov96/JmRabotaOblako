@@ -1,0 +1,54 @@
+name: LifeMart Friday meeting
+run-name: Friday meeting (${{ inputs.operation || 'preview' }})
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [preview, apply]
+        default: preview
+        required: true
+  pull_request:
+    paths:
+      - 'friday_meeting/**'
+      - 'tests/test_friday_meeting.py'
+      - '.github/workflows/friday-meeting-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: lifemart-friday-meeting
+  cancel-in-progress: false
+jobs:
+  weekly:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LIFEMART_LOGIN: ${{ secrets.LIFEMART_LOGIN }}
+      LIFEMART_PASSWORD: ${{ secrets.LIFEMART_PASSWORD }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r requirements-test.txt
+      - name: Test rules and failure paths
+        run: python3 -m unittest discover -s tests -q
+      - name: Read sources and validate native editor; apply only when explicitly selected
+        run: xvfb-run -a python3 -m friday_meeting.run --operation "$OPERATION"
+        env:
+          OPERATION: ${{ inputs.operation || 'preview' }}
+      - name: Preserve safe weekly result
+        if: always() && hashFiles('friday-result.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: friday-meeting-result
+          path: friday-result.json
+          retention-days: 14
+      - name: Preserve private status acknowledgement
+        if: always() && hashFiles('cycle-receipt.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: friday-meeting-status
+          path: cycle-receipt.json
+          retention-days: 14
