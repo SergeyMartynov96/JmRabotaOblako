@@ -90,7 +90,7 @@ def dessert_metrics(payload):
     return {'revenue':revenue,'writeoff':rate*100}
 
 
-def collect(browser,periods,*,reader=csv_sheet):
+def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
     """Cache each source once; perform all store operations sequentially."""
     from .native import NativeSheet,literal
     from telegram_reports.session import report_bi,ReportSUReports
@@ -103,6 +103,7 @@ def collect(browser,periods,*,reader=csv_sheet):
     previous=periods.days(periods.previous)
     all_days=previous+periods.days(periods.current)
     for name in STORES:
+        progress('источники '+name)
         branch=BRANCHES_BY_NAME[name]
         rows=read(branch.book,branch.revenue_gid)
         proc=read(branch.book,branch.procurement_gid)
@@ -161,6 +162,7 @@ def collect(browser,periods,*,reader=csv_sheet):
     bi=report_bi(browser,client)
     charts=ReportCharts(bi)
     for name in STORES:
+        progress('BI десертов '+name+' за полную неделю')
         _,payload=charts.read('ui2',BRANCHES_BY_NAME[name],periods.previous,periods.current)
         dessert[name].update(dessert_metrics(payload))
         print(name+': full seven-day dessert BI validated',flush=True)
