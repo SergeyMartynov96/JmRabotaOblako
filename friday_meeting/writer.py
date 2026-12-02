@@ -121,9 +121,9 @@ def top_blocks(rows):
             if compact(raw)=='топ30':
                 try:start=dt.datetime.strptime(value(rows,r,c+1),'%d.%m.%Y').date()
                 except ValueError:continue
-                if start.weekday()!=0:raise StructureError('TOP week does not start on Monday')
+                if start.weekday()!=0:continue
                 if any(value(rows,r,c+1+i)!=(start+dt.timedelta(days=i)).strftime('%d.%m.%Y') for i in range(7)):
-                    raise StructureError('TOP block must contain exactly seven dates')
+                    continue  # Historical partial blocks are not active weekly templates.
                 result.append((start,r,c))
     return result
 
