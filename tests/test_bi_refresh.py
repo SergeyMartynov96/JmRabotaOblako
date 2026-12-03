@@ -59,3 +59,15 @@ class BrowserBaseRepair(unittest.TestCase):
         client.report_context.request.get.return_value.status=403
         with self.assertRaises(StructureError):client.writeoff(SimpleNamespace(department=115),dt.date(2026,12,2))
         self.assertEqual(client.report_context.request.get.call_count,1)
+
+class CorrectionChain(unittest.TestCase):
+    def test_resend_is_explicit_and_runs_only_after_successful_manual_correction(self):
+        import yaml
+        from pathlib import Path
+        workflow=yaml.safe_load(Path('.github/workflows/daily-metrics.yml').read_text())
+        inputs=workflow.get('on',workflow.get(True))['workflow_dispatch']['inputs']
+        self.assertFalse(inputs['resend_reports']['default'])
+        step=workflow['jobs']['metrics']['steps'][-1]
+        self.assertIn('success()',step['if']);self.assertIn('inputs.resend_reports',step['if'])
+        self.assertIn("github.event_name == 'workflow_dispatch'",step['if'])
+        self.assertIn('telegram-reports.yml',step['run']);self.assertIn('retry_branch=',step['run'])
