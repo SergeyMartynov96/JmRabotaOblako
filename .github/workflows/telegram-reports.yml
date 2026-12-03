@@ -46,6 +46,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       GH_TOKEN: ${{ github.token }}
       REVIEW_PUBLIC_KEY: ${{ inputs.review_public_key }}
+      REPORT_REPEAT_KEY: ${{ inputs.retry_branch != '' && inputs.retry_branch != 'none' && github.run_id || '' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

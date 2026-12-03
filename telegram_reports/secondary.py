@@ -1,5 +1,5 @@
 """Independent delivery receipts for the explicitly approved second account."""
-import hashlib,json,os,subprocess,tempfile,urllib.request
+import hashlib,json,os,re,subprocess,tempfile,urllib.request
 from pathlib import Path
 from .transport import BotError,decrypt_recipient,send_album
 BINDING=Path(__file__).with_name('secondary.enc.json')
@@ -16,7 +16,9 @@ def api(path):
 
 def receipt_name(day,department):
     ident=hashlib.sha256(BINDING.read_bytes()).hexdigest()[:12]
-    return f'secondary-{ident}-attempt-{day}-{department}'
+    repeat=os.getenv('REPORT_REPEAT_KEY','')
+    if repeat and not re.fullmatch(r'\d+',repeat):raise BotError('Invalid explicit report repeat key')
+    return f'secondary-{ident}-attempt-{day}-{department}'+('-repeat-'+repeat if repeat else '')
 
 
 def accepted(day,department,images):
