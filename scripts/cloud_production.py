@@ -775,11 +775,11 @@ def main():
     if os.getenv('GITHUB_ACTIONS') != 'true':
         raise Stop('Production runner is available only in GitHub Actions')
     from playwright.sync_api import sync_playwright
-    client = ro.ReadOnlySU()
-    client.login()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context()
+        client = ro.ReadOnlySU(browser_context=context)
+        client.login()
         if args.mode == 'prepare':
             Path(args.journal).parent.mkdir(parents=True, exist_ok=True)
             prepare(client, browser, context, args)
