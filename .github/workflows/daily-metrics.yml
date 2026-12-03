@@ -17,9 +17,13 @@ on:
         options: [all, АВ12, М42, Г34]
         default: all
         required: true
+      resend_reports:
+        description: Explicitly rebuild and resend selected reports after successful manual correction
+        type: boolean
+        default: false
 permissions:
   contents: read
-  actions: read
+  actions: write
 concurrency:
   group: ${{ (inputs.cycle_id != '' || inputs.operation == 'refresh-bi' || inputs.operation == 'repair-base') && 'lifemart-daily-metrics' || format('lifemart-legacy-{0}', github.run_id) }}
   cancel-in-progress: false
@@ -64,3 +68,9 @@ jobs:
           OPERATION: ${{ inputs.operation || 'preview' }}
           BRANCH: ${{ inputs.branch || 'all' }}
         run: python3 -m daily_metrics.retry --operation "$OPERATION" --branch "$BRANCH"
+      - name: Send explicitly requested corrected reports after verified metrics
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.resend_reports && (inputs.operation == 'refresh-bi' || inputs.operation == 'repair-base')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch || 'all' }}
+        run: gh workflow run telegram-reports.yml --ref main -f operation=deliver -f branch="$BRANCH" -f retry_branch="$BRANCH" -f delivery_time=immediate
