@@ -3,7 +3,7 @@ from .core import DASH,StructureError,a1,money,same_cell_value,number
 from .extended_core import extra_targets,percent_literal,reason_literal
 
 
-def fill_extra(sheet,sources,branch,day,header,row,rows,apply,summary,check_date,*,kinds=None):
+def fill_extra(sheet,sources,branch,day,header,row,rows,apply,summary,check_date,*,kinds=None,refresh_bi=False):
     layout=extra_targets(rows,header,row,day)
     targets={name:[layout[name]] for name in ('uv','osa','invoices')}
     targets['reasons']=[cell for cells in layout['reasons'].values() for cell in cells]
@@ -16,10 +16,12 @@ def fill_extra(sheet,sources,branch,day,header,row,rows,apply,summary,check_date
         pending=[(r,c) for r,c in cells if not sheet.stable_formula(a1(r,c))]
         print(branch.name+': '+metric+' destinations pending='+str(len(pending))+' total='+str(len(cells)),flush=True)
         summary['preserved']+=len(cells)-len(pending)
-        if apply and not pending and metric!='reasons':continue
+        if apply and not pending and metric!='reasons' and not refresh_bi:continue
         print(branch.name+': reading '+metric,flush=True)
         try:
             result=sources.read(metric,branch,day)
+            if refresh_bi and metric in ('uv','osa') and result is None:
+                raise StructureError('BI has no confirmed daily value')
             if metric=='reasons':
                 # Keep a visible failure for unmapped labels while transferring
                 # independently validated known causes to their own columns.
@@ -38,7 +40,7 @@ def fill_extra(sheet,sources,branch,day,header,row,rows,apply,summary,check_date
         except Exception as exc:
             errors.append(metric+' source failed ('+type(exc).__name__+')'+(': '+str(exc) if isinstance(exc,StructureError) else ''))
             continue
-        if metric=='reasons':
+        if metric=='reasons' or (refresh_bi and metric in ('uv','osa')):
             # Source-authoritative only for reported, nonzero reason values.
             # Formulas, other metrics and concurrent edits remain protected.
             for (r,c),literal in values.items():
@@ -51,7 +53,8 @@ def fill_extra(sheet,sources,branch,day,header,row,rows,apply,summary,check_date
                 if apply:
                     if sheet.replace_if_unchanged(cell,current,literal):
                         summary['preserved']-=1;summary['written']+=1
-                        summary['reconciled_reasons']=summary.get('reconciled_reasons',0)+1
+                        counter='reconciled_reasons' if metric=='reasons' else 'reconciled_bi'
+                        summary[counter]=summary.get(counter,0)+1
                     else:errors.append('reasons destination changed during reconciliation')
                 else:summary['preserved']-=1;summary['planned']+=1
         for r,c in pending:

@@ -35,7 +35,7 @@ def percentage_literal(displayed,target_display):
     return str(n).replace('.',',')+'%' if '%' in target_display else str(n).replace('.',',')
 
 
-def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None):
+def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,refresh_bi=False):
     print(branch.name+': checking revenue date and blank cells',flush=True)
     sheet=RevenueSheet(browser,branch,day)
     try:
@@ -53,6 +53,9 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None):
         # Lock the full-year date, weekly heading and lower date before each write.
         anchors=[a1(row,0),a1(lower_revenue[0]-1-day.weekday(),lower_revenue[1]),a1(lower_writeoff[0],lower_writeoff[1]-1)]
         sheet.anchors={cell:sheet.anchor_value(cell) for cell in anchors}
+        if refresh_bi:
+            return fill_extra(sheet,extra_sources,branch,day,header,row,rows,True,summary,check_date,
+                              kinds=('uv','osa','reasons'),refresh_bi=True)
         metrics={}
         errors=fill_procurement(sheet,branch,day,rows,apply,summary,check_date)
         sources={
@@ -114,7 +117,7 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--operation',choices=('preview','apply'),default='preview')
+    parser.add_argument('--operation',choices=('preview','apply','refresh-bi'),default='preview')
     parser.add_argument('--branch',choices=['all']+[b.name for b in BRANCHES],default='all')
     args=parser.parse_args()
     if os.getenv('GITHUB_ACTIONS')!='true':
@@ -137,7 +140,7 @@ def main():
             for branch in BRANCHES:
                 if args.branch not in ('all',branch.name):continue
                 try:
-                    errors=fill_branch(browser,client,branch,day,args.operation=='apply',summary,extra_sources)
+                    errors=fill_branch(browser,client,branch,day,args.operation!='preview',summary,extra_sources,refresh_bi=args.operation=='refresh-bi')
                     summary['errors'].extend(branch.name+': '+e for e in errors)
                 except Exception as exc:
                     message=str(exc) if isinstance(exc,StructureError) else 'technical failure ('+type(exc).__name__+')'
