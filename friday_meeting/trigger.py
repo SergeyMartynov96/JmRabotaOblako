@@ -18,11 +18,10 @@ def eligible(event,repo,now):
             and run.get('repository',{}).get('full_name')==repo
             and run.get('head_branch')=='main'
             and run.get('path')=='.github/workflows/daily-cycle.yml'
-            and run.get('name')=='LifeMart three daily cycles'
             and run.get('display_title')=='LifeMart cycle suppliers'
             and run.get('event')=='workflow_dispatch'
             and run.get('status')=='completed'
-            and run.get('conclusion') in ('success','failure','timed_out'))
+            and run.get('conclusion')=='success')
 
 
 def ready_at(now):
