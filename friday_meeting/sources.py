@@ -142,19 +142,17 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
                 first=min(positions[d] for d in periods.days(periods.current))
                 last=max(positions[d] for d in periods.days(periods.current))
                 if last-first!=6:raise StructureError('Current procurement week is not contiguous')
-                copied=source.copy_matrix(first,1,7,dessert_end-1)
+                copied=source.copy_matrix(first,dessert_start,7,dessert_end-dessert_start)
+                for day in periods.days(periods.current):
+                    if not date_native(branch.book,branch.procurement_gid,a1(positions[day],1),day):
+                        raise StructureError('Procurement full-year date changed')
                 for i,row in enumerate(copied):
-                    if row[0].text!=value(proc,first+i,1).strip():
-                        raise StructureError('Procurement clipboard date disagrees with source')
                     for j,cell in enumerate(row):
-                        raw=value(proc,first+i,1+j).strip()
-                        if raw and raw not in ('—','–','-') and j:
-                            try:
-                                if abs(number(cell.text)-number(raw))>Decimal('0.01'):
-                                    raise StructureError('Procurement clipboard values disagree')
-                            except StructureError:
-                                if cell.text!=raw:raise StructureError('Procurement clipboard values disagree')
-                dessert[name]={'current_procurement':actual_total(literal(c) for row in copied for c in row[dessert_start-1:])}
+                        raw=value(proc,first+i,dessert_start+j).strip()
+                        if raw and raw not in ('—','–','-'):
+                            if abs(number(cell.text)-number(raw))>Decimal('0.01'):
+                                raise StructureError('Procurement clipboard values disagree')
+                dessert[name]={'current_procurement':actual_total(literal(c) for row in copied for c in row)}
             finally:source.page.close()
         else:dessert[name]={}  # K44 procurement deliberately skipped.
         print(name+': daily sources validated',flush=True)
