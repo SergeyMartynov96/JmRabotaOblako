@@ -37,6 +37,15 @@ class ReadOnlyChecks(unittest.TestCase):
                     module.spreadsheet('test', '0')
                 self.assertEqual(fetch.call_count, count)
 
+    def test_supplier_report_generation_gets_card_length_read_timeout(self):
+        from unittest.mock import MagicMock
+        client=module.ReadOnlySU();client.opener=MagicMock()
+        client.opener.open.return_value.__enter__.return_value.read.return_value=b'complete'
+        self.assertEqual(client.request('/turnover/supplyRequest/report',{'day':'test'}),'complete')
+        self.assertEqual(client.opener.open.call_args.kwargs['timeout'],60)
+        client.request('/site/login')
+        self.assertEqual(client.opener.open.call_args.kwargs['timeout'],35)
+
     def test_write_endpoints_rejected_before_network(self):
         client = module.ReadOnlySU()
         for path in ("/turnover/supplyRequest/edit/123", "/site/logout", "https://example.com/"):

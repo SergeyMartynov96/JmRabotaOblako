@@ -145,11 +145,27 @@ class WeeklyTriggerTests(unittest.TestCase):
     def setUp(self):
         from zoneinfo import ZoneInfo
         self.now=dt.datetime(2026,12,3,16,30,tzinfo=ZoneInfo('Asia/Yekaterinburg'))
-        self.event={'workflow_run':{'created_at':'2026-12-03T11:00:00Z','repository':{'full_name':'owner/repo'},'head_branch':'main','path':'.github/workflows/daily-cycle.yml','name':'LifeMart three daily cycles','display_title':'LifeMart cycle suppliers','event':'workflow_dispatch','status':'completed','conclusion':'success'}}
+        self.event={'workflow_run':{'created_at':'2026-12-03T11:00:00Z','repository':{'full_name':'owner/repo'},'head_branch':'main','path':'.github/workflows/daily-cycle.yml','name':'LifeMart cycle suppliers','display_title':'LifeMart cycle suppliers','event':'workflow_dispatch','status':'completed','conclusion':'success'}}
     def test_existing_thursday_supplier_signal(self):
         from friday_meeting.trigger import eligible,ready_at
         self.assertTrue(eligible(self.event,'owner/repo',self.now))
         self.assertEqual(ready_at(self.now).hour,17)
+    def test_failed_or_unfinished_supplier_signal_cannot_start_weekly(self):
+        from friday_meeting.trigger import eligible
+        import copy
+        for status,conclusion in [('completed','failure'),('completed','timed_out'),('in_progress',None)]:
+            event=copy.deepcopy(self.event)
+            event['workflow_run'].update(status=status,conclusion=conclusion)
+            self.assertFalse(eligible(event,'owner/repo',self.now))
+
+    def test_weekly_work_shares_supplier_lock_but_waiting_gate_does_not(self):
+        import yaml
+        from pathlib import Path
+        jobs=yaml.safe_load(Path('.github/workflows/friday-meeting-preview.yml').read_text())['jobs']
+        self.assertEqual(jobs['weekly']['concurrency']['group'],'lifemart-production')
+        self.assertFalse(jobs['weekly']['concurrency']['cancel-in-progress'])
+        self.assertNotIn('concurrency',jobs['gate'])
+
     def test_other_days_and_old_signal_do_not_run(self):
         from friday_meeting.trigger import eligible
         self.assertFalse(eligible(self.event,'owner/repo',self.now+dt.timedelta(days=1)))
