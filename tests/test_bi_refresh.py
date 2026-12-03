@@ -39,3 +39,23 @@ class BIRefresh(unittest.TestCase):
             with patch.dict('os.environ',{'REPORT_REPEAT_KEY':'12345'}):
                 repeat=secondary.receipt_name('2026-12-02',115)
         self.assertNotEqual(original,repeat);self.assertEqual(repeat,original+'-repeat-12345')
+
+class BrowserBaseRepair(unittest.TestCase):
+    def test_writeoff_reads_exact_day_and_store_through_verified_session(self):
+        import urllib.parse
+        from daily_metrics.io import SUReports,SU,WRITEOFF
+        client=SUReports();client._authenticated=True;client.report_context=Mock();client.request=Mock()
+        response=client.report_context.request.get.return_value;response.status=200;response.url=SU+WRITEOFF;response.text.return_value='complete'
+        self.assertEqual(client.writeoff(SimpleNamespace(department=115),dt.date(2026,12,2)),'complete')
+        query=urllib.parse.parse_qs(urllib.parse.urlsplit(client.report_context.request.get.call_args.args[0]).query)
+        self.assertEqual(query['WriteOffAct[department_id][]'],['115'])
+        self.assertEqual(query['WriteOffAct[create_date_from]'],['02.12.2026'])
+        self.assertEqual(query['WriteOffAct[create_date_to]'],['02.12.2026'])
+        client.request.assert_not_called()
+    def test_forbidden_report_is_not_retried(self):
+        from daily_metrics.io import SUReports
+        from daily_metrics.core import StructureError
+        client=SUReports();client._authenticated=True;client.report_context=Mock()
+        client.report_context.request.get.return_value.status=403
+        with self.assertRaises(StructureError):client.writeoff(SimpleNamespace(department=115),dt.date(2026,12,2))
+        self.assertEqual(client.report_context.request.get.call_count,1)

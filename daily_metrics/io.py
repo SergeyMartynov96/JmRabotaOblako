@@ -146,8 +146,32 @@ class SUReports:
         if len(handlers)!=1:raise StructureError('SU cookie transport unavailable')
         handlers[0].cookiejar=jar
         self._authenticated=True;self._login_error=None
+        self.report_context=context
         if hasattr(self,'login_deadline'):self.login_deadline=None
         print('SU: HTTP reports reuse the verified browser session',flush=True)
+
+    def browser_writeoff(self,path):
+        from playwright.sync_api import TimeoutError as BrowserTimeout
+        from .extended_io import browser_transport_failure
+        if urllib.parse.urlsplit(path).path!=WRITEOFF:raise StructureError('Unapproved browser report')
+        deadline=time.monotonic()+180
+        for attempt in range(2):
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise ConnectionError('Writeoff read deadline exhausted')
+            try:
+                response=self.report_context.request.get(SU+path,timeout=max(1,int(min(90,remaining)*1000)))
+                if response.status in (429,500,502,503,504):raise ConnectionError('Temporary writeoff server response')
+                if response.status!=200:raise StructureError('Writeoff report HTTP '+str(response.status))
+                observed=urllib.parse.urlsplit(response.url)
+                if (observed.scheme,observed.netloc,observed.path)!=('https','su.lifemart.ru',WRITEOFF):raise StructureError('Writeoff response left approved endpoint')
+                html=response.text()
+                if 'LoginForm[password]' in html:raise StructureError('Writeoff session expired')
+                return html
+            except Exception as exc:
+                failure=browser_transport_failure(exc)
+                if not isinstance(failure,(TimeoutError,BrowserTimeout,ConnectionError)):raise
+                if attempt:raise ConnectionError('Writeoff browser transport unavailable') from None
+                print('SU: retrying the same writeoff read within three minutes',flush=True)
 
     def revenue(self,branch,day):
         # One report with all three selected stores, matching the owner's manual workflow.
@@ -167,7 +191,9 @@ class SUReports:
         params={'WriteOffAct[create_date_from]':day.strftime('%d.%m.%Y'),
             'WriteOffAct[create_date_to]':day.strftime('%d.%m.%Y'),
             'WriteOffAct[search_project_id]':'2','WriteOffAct[department_id][]':[str(branch.department)],'yt6':'Сформировать'}
-        return self.request(WRITEOFF+'?'+urllib.parse.urlencode(params,doseq=True))
+        path=WRITEOFF+'?'+urllib.parse.urlencode(params,doseq=True)
+        if getattr(self,'report_context',None) is not None:return self.browser_writeoff(path)
+        return self.request(path)
 
 
 class RevenueSheet:
