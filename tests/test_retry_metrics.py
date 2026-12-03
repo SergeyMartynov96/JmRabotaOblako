@@ -47,6 +47,26 @@ class FreshSessionRetry(unittest.TestCase):
         result,calls=self.execute(['АВ12: revenue source failed (TimeoutError)','АВ12: reasons source failed (StructureError)'])
         self.assertEqual(result,1);self.assertEqual(len(calls),1)
 
+    def test_known_chromium_network_error_becomes_retryable_without_raw_details(self):
+        from daily_metrics.extended_io import BIReports
+        from unittest.mock import Mock
+        BrowserError=type('Error',(Exception,),{'__module__':'playwright._impl._errors'})
+        bi=BIReports(Mock(),Mock());bi._authenticate=Mock(side_effect=BrowserError('private url net::ERR_CONNECTION_TIMED_OUT'))
+        with self.assertRaises(ConnectionError) as caught:bi.authenticate()
+        self.assertNotIn('private',str(caught.exception))
+        self.assertIs(bi._auth_error,caught.exception)
+        result,calls=self.execute(['АВ12: uv source failed (ConnectionError)','АВ12: revenue source failed (URLError)'])
+        self.assertEqual(result,0);self.assertEqual(len(calls),2)
+
+    def test_certificate_and_unknown_browser_errors_remain_nonretryable(self):
+        from daily_metrics.extended_io import browser_transport_failure
+        BrowserError=type('Error',(Exception,),{'__module__':'playwright._impl._errors'})
+        for message in ('net::ERR_CERT_AUTHORITY_INVALID','unknown script failure','HTTP 403'):
+            exc=BrowserError(message)
+            self.assertIs(browser_transport_failure(exc),exc)
+        exc=RuntimeError('net::ERR_CONNECTION_TIMED_OUT')
+        self.assertIs(browser_transport_failure(exc),exc)
+
     def test_expired_login_window_is_a_timeout_not_a_schema_failure(self):
         from unittest.mock import Mock
         from daily_metrics.session import ReportSUReports

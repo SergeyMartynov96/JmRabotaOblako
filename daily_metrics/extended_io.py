@@ -20,6 +20,20 @@ CHARTS={
 }
 
 
+def browser_transport_failure(exc):
+    # Playwright reports some Chromium network failures as generic Error.
+    # Never make permission, certificate, schema or arbitrary script errors retryable.
+    codes=('ERR_CONNECTION_TIMED_OUT','ERR_CONNECTION_RESET','ERR_CONNECTION_CLOSED',
+           'ERR_CONNECTION_REFUSED','ERR_NAME_NOT_RESOLVED','ERR_NETWORK_CHANGED',
+           'ERR_INTERNET_DISCONNECTED','ERR_TIMED_OUT','ERR_EMPTY_RESPONSE')
+    if type(exc).__module__.startswith('playwright.'):
+        for code in codes:
+            if 'net::'+code in str(exc):
+                print('BI: browser network failure '+code,flush=True)
+                return ConnectionError('Browser network transport unavailable')
+    return exc
+
+
 class BILinks(HTMLParser):
     def __init__(self):
         super().__init__();self.links=[];self.csrf=None
@@ -44,8 +58,9 @@ class BIReports:
         if self._auth_error is not None:raise self._auth_error
         try:self._authenticate()
         except Exception as exc:
-            self._auth_error=exc
-            raise
+            self._auth_error=browser_transport_failure(exc)
+            if self._auth_error is exc:raise
+            raise self._auth_error from None
 
     def _authenticate(self):
         if self.context is not None:return
