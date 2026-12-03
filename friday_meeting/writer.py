@@ -48,10 +48,7 @@ def extend_summary(editor,kind,periods):
         target=current+1
         following=str(periods.following.isocalendar().week)
         if value(rows,target,c).strip()==following:
-            existing=editor.copy_matrix(target,c,1,width)[0]
-            calculated=(3,7,8) if dessert else (3,9,11,12)
-            if any(not editor.stable_formula(a1(target,c+i)).startswith('=') for i in calculated):
-                raise StructureError('Existing next-week calculated formula missing')
+            # A user-prepared following week is already present. Preserve it.
             continue
         if any(value(rows,target,x).strip() for x in range(c,c+width)):
             raise StructureError(name+': extension row occupied')
@@ -88,7 +85,7 @@ def extend_summary(editor,kind,periods):
     return extended
 
 
-def fill_summary(editor,kind,periods,metrics):
+def fill_summary(editor,kind,periods,metrics,audit=None):
     rows=editor.refresh();expected={};count=0
     dessert=kind=='dessert'
     for name,(h,c) in blocks(rows).items():
@@ -100,18 +97,25 @@ def fill_summary(editor,kind,periods,metrics):
             raise StructureError('Weekly anchor changed')
         for offset,key in mapping:
             cell=a1(prior,c+offset)
-            if editor.stable_formula(cell).startswith('='):
-                raise StructureError('Manual weekly field contains a formula')
+            # CSV catches completed cells without moving the editor selection.
+            # The native formula read also protects formulas evaluating to empty.
+            if value(rows,prior,c+offset).strip() or editor.stable_formula(cell):
+                if audit is not None:audit['preserved_summary_cells']+=1
+                continue
             n=data[key]
             percent=not dessert and key in ('writeoff','sg','osa')
-            editor.put_number(prior,c+offset,n*100 if percent else n,percent=percent)
+            if not editor.put_number(prior,c+offset,n*100 if percent else n,percent=percent):
+                if audit is not None:audit['preserved_summary_cells']+=1
+                continue
             # CSV expected uses display percentage points.
             expected[prior,c+offset]=n*100 if percent else n;count+=1
         if dessert and name!='К44':
             n=data['current_procurement']
-            if editor.stable_formula(a1(current,c+2)).startswith('='):
-                raise StructureError('Current dessert actual must not replace a formula')
-            editor.put_number(current,c+2,n);expected[current,c+2]=n;count+=1
+            if value(rows,current,c+2).strip() or editor.stable_formula(a1(current,c+2)):
+                if audit is not None:audit['preserved_summary_cells']+=1
+                continue
+            if editor.put_number(current,c+2,n):expected[current,c+2]=n;count+=1
+            elif audit is not None:audit['preserved_summary_cells']+=1
     editor.await_cells(expected)
     return count
 
@@ -182,14 +186,13 @@ def fill_tops(editor,periods,observations):
                     n=observations.get((name,day,category))
                     if n is None:
                         missing+=1;continue
-                    editor.put_number(sr,dc,n,percent=True)
-                    expected[sr,dc]=n
+                    if editor.put_number(sr,dc,n,percent=True):expected[sr,dc]=n
     editor.await_cells(expected)
     return len(expected),missing
 
 
 def apply(browser,periods,food,dessert,tops):
-    result={'summary_cells':0,'top_cells':0,'extended_rows':0,'extended_top_blocks':0,'missing_top_observations':0}
+    result={'summary_cells':0,'top_cells':0,'extended_rows':0,'extended_top_blocks':0,'missing_top_observations':0,'preserved_summary_cells':0}
     for kind in ('food','dessert','tops'):
         editor=NativeSheet(browser,BOOK,SHEETS[kind][0])
         try:
@@ -198,7 +201,7 @@ def apply(browser,periods,food,dessert,tops):
                 result['top_cells'],result['missing_top_observations']=fill_tops(editor,periods,tops)
             else:
                 result['extended_rows']+=extend_summary(editor,kind,periods)
-                result['summary_cells']+=fill_summary(editor,kind,periods,food if kind=='food' else dessert)
+                result['summary_cells']+=fill_summary(editor,kind,periods,food if kind=='food' else dessert,result)
         finally:editor.page.close()
         print(kind+': persisted result verified',flush=True)
     return result
