@@ -1,0 +1,168 @@
+import datetime as dt
+import unittest
+from decimal import Decimal
+from friday_meeting.core import (Periods, STORES, aggregate_daily, blocks,
+                                 summary_plan, tops_plan)
+from daily_metrics.core import StructureError
+
+
+def fixture(dessert=False):
+    width = 10 if dessert else 14
+    rows = [[''] * (width * 6) for _ in range(8)]
+    for i, store in enumerate(STORES):
+        c = width * i
+        rows[0][c] = store
+        rows[1][c] = 'неделя'
+        rows[4][c] = '48'
+        rows[5][c] = '49'
+        rows[5][c + 1] = '30000'
+        rows[5][c + (5 if dessert else 7)] = '90000'
+    # Foreign block must never become a write target.
+    rows[0][width * 5] = 'В15'
+    rows[1][width * 5] = 'неделя'
+    return rows
+
+
+class FridayMeetingTests(unittest.TestCase):
+    def setUp(self):
+        self.p = Periods.for_day(dt.date(2026, 12, 3))
+
+    def test_completed_and_current_weeks(self):
+        self.assertEqual(self.p.previous, dt.date(2026, 11, 23))
+        self.assertEqual(self.p.following.isocalendar().week, 50)
+
+    def test_year_boundary(self):
+        p = Periods.for_day(dt.date(2026, 12, 31))
+        self.assertEqual(p.current.isocalendar().week, 53)
+        self.assertEqual(p.following.isocalendar().week, 1)
+
+    def test_partial_week_rejected(self):
+        with self.assertRaises(StructureError):
+            aggregate_daily({}, self.p.days(self.p.previous))
+
+    def test_weighted_writeoff_not_mean_of_percentages(self):
+        days = self.p.days(self.p.previous)
+        records = {d: dict(revenue=100, procurement=50, writeoff=10, osa=20) for d in days}
+        records[days[0]] = dict(revenue=1000, procurement=50, writeoff=0, osa=20)
+        result = aggregate_daily(records, days)
+        self.assertEqual(result['writeoff'], Decimal('3.7500'))
+
+    def test_only_our_stores_and_no_future_facts(self):
+        changes, missing = summary_plan(fixture(), 'food', self.p, {})
+        self.assertEqual(len(changes), 10)
+        self.assertTrue(all(c.store in STORES for c in changes))
+        self.assertTrue(all(c.reason in ('next_week', 'copy_revenue_plan') for c in changes))
+        self.assertTrue(missing)
+
+    def test_existing_following_week_not_duplicated(self):
+        rows = fixture()
+        for c in range(0, 70, 14):
+            rows[6][c] = '50'
+        changes, _ = summary_plan(rows, 'food', self.p, {})
+        self.assertEqual(changes, [])
+
+    def test_occupied_following_row_never_overwritten(self):
+        rows = fixture()
+        rows[6][1] = 'Manual value'
+        changes, missing = summary_plan(rows, 'food', self.p, {})
+        self.assertFalse(any(c.cell in ('A7', 'H7') for c in changes))
+        self.assertTrue(any('occupied' in m for m in missing))
+
+    def test_shifted_m42_title(self):
+        rows = fixture()
+        rows[0][0] = ''
+        rows[0][1] = 'М42'
+        self.assertEqual(blocks(rows)['М42'], (0, 0))
+
+    def test_tops_existing_zero_and_foreign_store_preserved(self):
+        rows = [['топ 30', '23.11.2026'], ['АВ', '0%'], ['М42', ''], ['В15', '']]
+        obs = {('АВ12', self.p.previous, 'food'): 50,
+               ('М42', self.p.previous, 'food'): 30,
+               ('В15', self.p.previous, 'food'): 40}
+        changes, _ = tops_plan(rows, 'ТОП', self.p, obs)
+        self.assertEqual([(c.cell, c.value) for c in changes], [('B3', '30%')])
+
+    def test_invalid_top_rejected(self):
+        rows = [['топ 30', '23.11.2026'], ['М42', '']]
+        with self.assertRaises(StructureError):
+            tops_plan(rows, 'ТОП', self.p, {('М42', self.p.previous, 'food'): 101})
+
+    def test_duplicate_store_rejected(self):
+        rows = fixture()
+        rows[6][0] = 'М42'
+        rows[7][0] = 'неделя'
+        with self.assertRaises(StructureError):
+            blocks(rows)
+
+    def test_dessert_current_actual_and_full_previous_refresh(self):
+        data = {s: dict(procurement=35000, writeoff=4, revenue=80000,
+                        current_procurement=34000) for s in STORES}
+        changes, _ = summary_plan(fixture(True), 'dessert', self.p, data, True)
+        self.assertEqual(sum(c.reason == 'current_week_procurement' for c in changes), 5)
+        self.assertEqual(sum(c.reason == 'refresh_complete_previous_week' for c in changes), 15)
+
+
+class WeeklyAutomationTests(unittest.TestCase):
+    def test_literal_facts_exclude_formulas_and_keep_zero(self):
+        from friday_meeting.sources import actual_total
+        self.assertEqual(actual_total(['=5000','0','1 234','—','800']),2034)
+
+    def test_copy_metadata_retains_formula_distinction(self):
+        from friday_meeting.native import parse_clipboard,literal
+        html='<table><tr><td data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:800}">800</td><td data-sheets-formula="=800" data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:800}">800</td></tr></table>'
+        cells=parse_clipboard(html,1,2)[0]
+        self.assertEqual([literal(c) for c in cells],['800','=800'])
+        with self.assertRaises(StructureError):parse_clipboard(html,2,2)
+        with self.assertRaises(StructureError):parse_clipboard('<table><tr><td>800</td></tr></table>',1,1)
+
+    def test_purchase_formula_keeps_header_divisor(self):
+        from friday_meeting.writer import shift_formula
+        self.assertEqual(shift_formula('=F56/F1',55,56,plan=True),'=F57/F1')
+        self.assertEqual(shift_formula('=$F56/$F$1',55,56,plan=True),'=$F57/$F$1')
+        self.assertEqual(shift_formula('=C56-B56',55,56),'=C57-B57')
+
+    def test_historical_current_week_rejected(self):
+        from friday_meeting.writer import active_rows
+        rows=fixture();rows[6][0]='51'
+        with self.assertRaises(StructureError):active_rows(rows,0,0,Periods.for_day(dt.date(2026,12,3)))
+
+    def test_dessert_category_exact_not_generic(self):
+        from friday_meeting.sources import dessert_metrics
+        data={'result':[{'data':[{'second_product_category':'Десерты','Продажи руб':100,'Списания, %':0.02}]}]}
+        with self.assertRaises(StructureError):dessert_metrics(data)
+        data['result'][0]['data'][0]['second_product_category']='Торты, десерты'
+        self.assertEqual(dessert_metrics(data)['writeoff'],Decimal('2.00'))
+
+    def test_weighted_food_writeoff(self):
+        from friday_meeting.sources import food_totals
+        records=[dict(revenue=Decimal(100),writeoff=Decimal(10),procurement=Decimal(50),invoices=Decimal(45),osa=Decimal('.4'),sg=Decimal('.03')) for _ in range(7)]
+        records[0]['revenue']=Decimal(1000);records[0]['writeoff']=Decimal(0)
+        self.assertEqual(food_totals(records)['writeoff'],Decimal('.0375'))
+        with self.assertRaises(StructureError):food_totals(records[:6])
+
+
+class WeeklyTriggerTests(unittest.TestCase):
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+        self.now=dt.datetime(2026,12,3,16,30,tzinfo=ZoneInfo('Asia/Yekaterinburg'))
+        self.event={'workflow_run':{'created_at':'2026-12-03T11:00:00Z','repository':{'full_name':'owner/repo'},'head_branch':'main','path':'.github/workflows/daily-cycle.yml','name':'LifeMart three daily cycles','display_title':'LifeMart cycle suppliers','event':'workflow_dispatch','status':'completed','conclusion':'success'}}
+    def test_existing_thursday_supplier_signal(self):
+        from friday_meeting.trigger import eligible,ready_at
+        self.assertTrue(eligible(self.event,'owner/repo',self.now))
+        self.assertEqual(ready_at(self.now).hour,17)
+    def test_other_days_and_old_signal_do_not_run(self):
+        from friday_meeting.trigger import eligible
+        self.assertFalse(eligible(self.event,'owner/repo',self.now+dt.timedelta(days=1)))
+        self.event['workflow_run']['created_at']='2026-12-02T11:00:00Z'
+        self.assertFalse(eligible(self.event,'owner/repo',self.now))
+    def test_foreign_verify_and_status_signals_rejected(self):
+        from friday_meeting.trigger import eligible
+        import copy
+        for key,v in [('head_branch','feature/other'),('display_title','LifeMart cycle suppliers (verify)'),('display_title','LifeMart cycle suppliers (status)'),('event','pull_request'),('path','.github/workflows/other.yml')]:
+            event=copy.deepcopy(self.event);event['workflow_run'][key]=v
+            self.assertFalse(eligible(event,'owner/repo',self.now))
+        self.assertFalse(eligible(self.event,'someone/else',self.now))
+
+
+if __name__ == '__main__':
+    unittest.main()

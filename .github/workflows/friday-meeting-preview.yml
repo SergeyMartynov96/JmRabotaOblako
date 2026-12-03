@@ -1,0 +1,83 @@
+name: LifeMart Friday meeting
+run-name: Friday meeting (${{ inputs.operation || (github.event_name == 'workflow_run' && 'apply' || 'preview') }})
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [preview, apply]
+        default: preview
+        required: true
+  workflow_run:
+    workflows: ['LifeMart three daily cycles']
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - 'friday_meeting/**'
+      - 'tests/test_friday_meeting.py'
+      - '.github/workflows/friday-meeting-preview.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lifemart-friday-meeting
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      operation: ${{ steps.gate.outputs.operation }}
+      day: ${{ steps.gate.outputs.day }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_OPERATION: ${{ inputs.operation || 'preview' }}
+        run: python3 -m friday_meeting.trigger
+  weekly:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LIFEMART_LOGIN: ${{ secrets.LIFEMART_LOGIN }}
+      LIFEMART_PASSWORD: ${{ secrets.LIFEMART_PASSWORD }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r requirements-test.txt
+      - name: Test rules and failure paths
+        run: python3 -m unittest discover -s tests -q
+      - name: Read sources and validate native editor; apply only when explicitly selected
+        run: xvfb-run -a python3 -m friday_meeting.run --operation "$OPERATION"
+        env:
+          OPERATION: ${{ needs.gate.outputs.operation }}
+      - name: Preserve safe weekly result
+        if: always() && hashFiles('friday-result.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: friday-meeting-result
+          path: friday-result.json
+          retention-days: 14
+      - name: Preserve private status acknowledgement
+        if: always() && hashFiles('cycle-receipt.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: friday-meeting-status-${{ github.run_id }}
+          path: cycle-receipt.json
+          retention-days: 14
+      - name: Record verified weekly completion
+        if: success() && needs.gate.outputs.operation == 'apply'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: friday-meeting-complete-${{ needs.gate.outputs.day }}
+          path: friday-result.json
+          retention-days: 14
