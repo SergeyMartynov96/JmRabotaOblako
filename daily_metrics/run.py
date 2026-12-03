@@ -35,7 +35,7 @@ def percentage_literal(displayed,target_display):
     return str(n).replace('.',',')+'%' if '%' in target_display else str(n).replace('.',',')
 
 
-def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,refresh_bi=False):
+def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,refresh_bi=False,base_only=False):
     print(branch.name+': checking revenue date and blank cells',flush=True)
     sheet=RevenueSheet(browser,branch,day)
     try:
@@ -56,7 +56,7 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,ref
         metrics={}
         # A requested BI correction is strictly yesterday-only: restore missing
         # base metrics, but do not touch procurement's today/tomorrow window.
-        errors=[] if refresh_bi else fill_procurement(sheet,branch,day,rows,apply,summary,check_date)
+        errors=[] if refresh_bi or base_only else fill_procurement(sheet,branch,day,rows,apply,summary,check_date)
         sources={
             'revenue':lambda:revenue_report(client.revenue(branch,day),branch.title,day),
             'writeoff':lambda:writeoff_report(client.writeoff(branch,day),branch.title,day),
@@ -117,7 +117,7 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,ref
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--operation',choices=('preview','apply','refresh-bi'),default='preview')
+    parser.add_argument('--operation',choices=('preview','apply','refresh-bi','repair-base'),default='preview')
     parser.add_argument('--branch',choices=['all']+[b.name for b in BRANCHES],default='all')
     args=parser.parse_args()
     if os.getenv('GITHUB_ACTIONS')!='true':
@@ -135,12 +135,19 @@ def main():
         try:
             # Prepare the BI browser session before heavyweight Sheets editors.
             # A failed preparation must not block independent base metrics.
-            try:extra_sources.bi.authenticate()
-            except Exception as exc:print('BI preparation unavailable ('+type(exc).__name__+')',flush=True)
+            if args.operation=='repair-base':
+                context=browser.new_context();page=context.new_page()
+                extra_sources.bi._browser_login(page)
+                client.adopt_browser_session(context,verified=True)
+            else:
+                try:extra_sources.bi.authenticate()
+                except Exception as exc:print('BI preparation unavailable ('+type(exc).__name__+')',flush=True)
             for branch in BRANCHES:
                 if args.branch not in ('all',branch.name):continue
                 try:
-                    errors=fill_branch(browser,client,branch,day,args.operation!='preview',summary,extra_sources,refresh_bi=args.operation=='refresh-bi')
+                    errors=fill_branch(browser,client,branch,day,args.operation!='preview',summary,
+                        None if args.operation=='repair-base' else extra_sources,
+                        refresh_bi=args.operation=='refresh-bi',base_only=args.operation=='repair-base')
                     summary['errors'].extend(branch.name+': '+e for e in errors)
                 except Exception as exc:
                     message=str(exc) if isinstance(exc,StructureError) else 'technical failure ('+type(exc).__name__+')'

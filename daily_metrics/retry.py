@@ -35,7 +35,7 @@ def run_with_retry(operation,branch):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--operation',choices=('preview','apply','refresh-bi'),default='preview')
+    parser.add_argument('--operation',choices=('preview','apply','refresh-bi','repair-base'),default='preview')
     parser.add_argument('--branch',choices=['all']+[b.name for b in BRANCHES],default='all')
     args=parser.parse_args()
     raise SystemExit(run_with_retry(args.operation,args.branch))
