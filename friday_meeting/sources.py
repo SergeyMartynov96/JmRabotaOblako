@@ -152,7 +152,12 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
                         if raw and raw not in ('—','–','-'):
                             if abs(number(cell.text)-number(raw))>Decimal('0.01'):
                                 raise StructureError('Procurement clipboard values disagree')
-                dessert[name]={'current_procurement':actual_total(literal(c) for row in copied for c in row)}
+                actuals=[]
+                for i,row in enumerate(copied):
+                    for j,cell in enumerate(row):
+                        if optional_amount(cell.text) is not None:
+                            actuals.append(source.stable_formula(a1(first+i,dessert_start+j)))
+                dessert[name]={'current_procurement':actual_total(actuals)}
             finally:source.page.close()
         else:dessert[name]={}  # K44 procurement deliberately skipped.
         print(name+': daily sources validated',flush=True)

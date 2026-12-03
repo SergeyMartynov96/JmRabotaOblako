@@ -35,7 +35,8 @@ def active_rows(rows,h,c,periods):
 def native_formulas(editor,r,c,width):
     cells=editor.copy_matrix(r,c,1,width)[0]
     # Clipboard formulas are R1C1. Read only their formula-bar A1 equivalents.
-    return cells,{i:editor.stable_formula(a1(r,c+i)) for i,cell in enumerate(cells) if cell.formula}
+    formulas={i:editor.stable_formula(a1(r,c+i)) for i in range(width)}
+    return cells,{i:f for i,f in formulas.items() if f.startswith('=')}
 
 
 def extend_summary(editor,kind,periods):
@@ -49,7 +50,7 @@ def extend_summary(editor,kind,periods):
         if value(rows,target,c).strip()==following:
             existing=editor.copy_matrix(target,c,1,width)[0]
             calculated=(3,7,8) if dessert else (3,9,11,12)
-            if any(not existing[i].formula for i in calculated):
+            if any(not editor.stable_formula(a1(target,c+i)).startswith('=') for i in calculated):
                 raise StructureError('Existing next-week calculated formula missing')
             continue
         if any(value(rows,target,x).strip() for x in range(c,c+width)):
