@@ -53,11 +53,10 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,ref
         # Lock the full-year date, weekly heading and lower date before each write.
         anchors=[a1(row,0),a1(lower_revenue[0]-1-day.weekday(),lower_revenue[1]),a1(lower_writeoff[0],lower_writeoff[1]-1)]
         sheet.anchors={cell:sheet.anchor_value(cell) for cell in anchors}
-        if refresh_bi:
-            return fill_extra(sheet,extra_sources,branch,day,header,row,rows,True,summary,check_date,
-                              kinds=('uv','osa','reasons'),refresh_bi=True)
         metrics={}
-        errors=fill_procurement(sheet,branch,day,rows,apply,summary,check_date)
+        # A requested BI correction is strictly yesterday-only: restore missing
+        # base metrics, but do not touch procurement's today/tomorrow window.
+        errors=[] if refresh_bi else fill_procurement(sheet,branch,day,rows,apply,summary,check_date)
         sources={
             'revenue':lambda:revenue_report(client.revenue(branch,day),branch.title,day),
             'writeoff':lambda:writeoff_report(client.writeoff(branch,day),branch.title,day),
@@ -110,7 +109,8 @@ def fill_branch(browser,client,branch,day,apply,summary,extra_sources=None,*,ref
             else:summary['planned']+=1
         else:summary['preserved']+=1
         if extra_sources is not None:
-            errors.extend(fill_extra(sheet,extra_sources,branch,day,header,row,rows,apply,summary,check_date))
+            errors.extend(fill_extra(sheet,extra_sources,branch,day,header,row,rows,apply,summary,check_date,
+                kinds=('uv','osa','reasons') if refresh_bi else None,refresh_bi=refresh_bi))
         return errors
     finally:sheet.page.close()
 
