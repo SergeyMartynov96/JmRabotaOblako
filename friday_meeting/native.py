@@ -59,6 +59,16 @@ class NativeSheet(RevenueSheet):
     def __init__(self,browser,book,gid):
         super().__init__(browser,SimpleNamespace(book=book,revenue_gid=gid,name='Weekly meeting'),None)
         self.book=book;self.gid=gid
+    def select(self,cell):
+        self.page.bring_to_front()
+        box=self.page.locator('#t-name-box')
+        for attempt in range(3):
+            self.page.keyboard.press('Escape')
+            box.fill(cell);box.press('Enter')
+            self.page.wait_for_timeout(750)
+            actual=box.input_value().replace('$','').upper()
+            if actual==cell.replace('$','').upper():return
+        raise StructureError('Selection mismatch: requested '+cell+' selected '+actual)
     def copy_matrix(self,row,col,height,width):
         cell=a1(row,col)+':'+a1(row+height-1,col+width-1)
         self.select(cell)
@@ -75,6 +85,7 @@ class NativeSheet(RevenueSheet):
         self.select(cell)
         self.page.evaluate('(text) => navigator.clipboard.writeText(text)',text)
         self.page.keyboard.press('Control+V');self.page.wait_for_timeout(400)
+        self.page.keyboard.press('Enter');self.page.wait_for_timeout(500)
         self.page.keyboard.press('Escape')
     def clear(self,area):
         self.select(area);self.page.keyboard.press('Backspace');self.page.wait_for_timeout(300)
