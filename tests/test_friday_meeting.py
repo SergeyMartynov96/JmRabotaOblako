@@ -182,3 +182,59 @@ class WeeklyTriggerTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PreserveCompletedWeeklyCells(unittest.TestCase):
+    def test_completed_numbers_zero_and_formula_are_never_written(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.writer import fill_summary
+        periods=Periods.for_day(dt.date(2026,12,3));rows=fixture()
+        for _,(h,c) in blocks(rows).items():
+            for i in (2,4,5,6,8,10):rows[4][c+i]='0' if i==2 else '123'
+        editor=MagicMock();editor.refresh.return_value=rows;editor.stable_formula.return_value='48'
+        metrics={s:dict(procurement=99,writeoff=Decimal('.1'),sg=Decimal('.1'),osa=Decimal('.8'),revenue=100,invoices=90) for s in STORES}
+        audit={'preserved_summary_cells':0}
+        self.assertEqual(fill_summary(editor,'food',periods,metrics,audit),0)
+        self.assertEqual(audit['preserved_summary_cells'],30)
+        editor.put_number.assert_not_called();editor.await_cells.assert_called_once_with({})
+
+    def test_only_empty_cell_is_filled_and_blank_result_formula_is_preserved(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.writer import fill_summary
+        periods=Periods.for_day(dt.date(2026,12,3));rows=fixture()
+        for _,(h,c) in blocks(rows).items():
+            for i in (2,4,5,6,8,10):rows[4][c+i]='0'
+        rows[4][2]='';rows[4][4]=''
+        editor=MagicMock();editor.refresh.return_value=rows
+        editor.stable_formula.side_effect=lambda cell:'' if cell=='C5' else '=IF(TRUE;"";1)' if cell=='E5' else '48'
+        editor.put_number.return_value=True
+        metrics={s:dict(procurement=99,writeoff=Decimal('.1'),sg=Decimal('.1'),osa=Decimal('.8'),revenue=100,invoices=90) for s in STORES}
+        self.assertEqual(fill_summary(editor,'food',periods,metrics),1)
+        editor.put_number.assert_called_once_with(4,2,99,percent=False)
+        editor.await_cells.assert_called_once_with({(4,2):99})
+
+    def test_existing_following_week_is_preserved_without_requiring_rewrite(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.writer import extend_summary
+        rows=fixture()
+        for _,(h,c) in blocks(rows).items():rows[6][c]='50';rows[6][c+2]='77'
+        editor=MagicMock();editor.refresh.return_value=rows
+        self.assertEqual(extend_summary(editor,'food',Periods.for_day(dt.date(2026,12,3))),0)
+        editor.paste_text.assert_not_called();editor.copy_to.assert_not_called()
+
+    def test_native_final_blank_check_preserves_existing_zero_and_formula(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.native import NativeSheet
+        for existing in ('0','=SUM(A1:A2)','55'):
+            editor=NativeSheet.__new__(NativeSheet);editor.stable_formula=MagicMock(return_value=existing);editor.paste_text=MagicMock()
+            self.assertFalse(editor.put_number(1,1,Decimal('100')))
+            editor.paste_text.assert_not_called()
+
+    def test_selection_waits_for_delayed_native_confirmation(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.native import NativeSheet
+        editor=NativeSheet.__new__(NativeSheet);editor.page=MagicMock()
+        box=editor.page.locator.return_value
+        box.input_value.side_effect=['A1']*5+['C5']
+        editor.select('C5')
+        self.assertEqual(box.fill.call_count,1)
+        self.assertEqual(box.input_value.call_count,6)

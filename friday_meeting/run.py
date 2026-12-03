@@ -67,6 +67,7 @@ def main():
                    f'Прошлая неделя: {periods.previous:%d.%m}–{(periods.current-dt.timedelta(days=1)):%d.%m}.\n'
                    f'Следующая неделя №{periods.following.isocalendar().week}: планы и формулы продлены.\n'
                    f'Проверено записей: {result["writes"]}. '
+                   f'Готовых ячеек сохранено: {result["preserved_summary_cells"]}. '
                    f'Без данных ТОП оставлено пустыми: {result["missing_top_observations"]}.\n'
                    'Закуп десертов К44 пропущен по договорённости.\n'
                    f'https://docs.google.com/spreadsheets/d/{BOOK}/edit', 'friday',now.date())

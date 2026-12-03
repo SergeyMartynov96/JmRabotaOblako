@@ -65,9 +65,12 @@ class NativeSheet(RevenueSheet):
         for attempt in range(3):
             self.page.keyboard.press('Escape')
             box.fill(cell);box.press('Enter')
-            self.page.wait_for_timeout(750)
-            actual=box.input_value().replace('$','').upper()
-            if actual==cell.replace('$','').upper():return
+            for _ in range(20):
+                self.page.wait_for_timeout(250)
+                actual=box.input_value().replace('$','').upper()
+                if actual==cell.replace('$','').upper():return
+        safe=lambda v:v if re.fullmatch(r'[A-Z]+[0-9]+(?::[A-Z]+[0-9]+)?',v) else 'unknown'
+        print(json.dumps({'weekly_selection_mismatch':{'requested':safe(cell.upper()),'selected':safe(actual)}}),flush=True)
         raise StructureError('Selection mismatch: requested '+cell+' selected '+actual)
     def copy_matrix(self,row,col,height,width):
         cell=a1(row,col)+':'+a1(row+height-1,col+width-1)
@@ -130,7 +133,9 @@ class NativeSheet(RevenueSheet):
             self.page.wait_for_timeout(1000)
         raise StructureError('Persisted weekly values differ at '+','.join(bad[:5]))
     def put_number(self,r,c,amount,*,percent=False):
+        if self.stable_formula(a1(r,c)):return False
         text=format(amount,'f').replace('.',',')+('%' if percent else '')
         # Native paste retains destination formatting; explicit % works for both
         # old integer-percentage and native-percent source styles.
         self.paste_text(a1(r,c),text)
+        return True

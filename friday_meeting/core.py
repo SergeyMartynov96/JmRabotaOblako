@@ -116,6 +116,7 @@ def summary_plan(rows, sheet, periods, metrics, dessert=False):
                       (6, 'revenue')) if dessert else ((2, 'procurement'), (4, 'writeoff'),
                                                        (6, 'osa'), (8, 'revenue'))
             for offset, field in fields:
+                if value(rows,r,c+offset).strip():continue
                 if field not in data:
                     blockers.append(store + ': missing validated ' + field)
                 else:
@@ -124,7 +125,8 @@ def summary_plan(rows, sheet, periods, metrics, dessert=False):
                                           'refresh_complete_previous_week'))
             if dessert:
                 current = weekly_row(rows, h, c, periods.current.isocalendar().week)
-                if 'current_procurement' in data:
+                if value(rows,current,c+2).strip():pass
+                elif 'current_procurement' in data:
                     changes.append(Change(sheet, store, a1(current, c + 2),
                                           format(number(data['current_procurement']), 'f'), 'current_week_procurement'))
                 else:
