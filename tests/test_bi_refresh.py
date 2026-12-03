@@ -24,6 +24,15 @@ class BIRefresh(unittest.TestCase):
     def test_missing_source_never_overwrites_good_bi_value(self):
         sheet,source,counts,errors=self.run_case(True,None)
         self.assertTrue(errors);sheet.replace_if_unchanged.assert_not_called();sheet.put_blank.assert_not_called()
+    def test_refresh_restores_yesterday_base_without_future_procurement(self):
+        from daily_metrics.run import fill_branch
+        sheet=Mock();sheet.refresh.return_value=[];sheet.formula.return_value='02.12.2026';sheet.is_reporting_date.return_value=True;sheet.cell_has_content.return_value=True
+        counts={'written':0,'preserved':0,'missing':0,'planned':0}
+        with patch('daily_metrics.run.RevenueSheet',return_value=sheet),patch('daily_metrics.run.target_candidates',return_value=[(3,0)]),patch('daily_metrics.run.lower_targets',return_value=((10,2),(11,4))),patch('daily_metrics.run.fill_procurement') as procurement,patch('daily_metrics.run.fill_extra',return_value=[]) as extra:
+            self.assertEqual(fill_branch(Mock(),Mock(),SimpleNamespace(name='АВ12',newest_first=False),dt.date(2026,12,2),True,counts,Mock(),refresh_bi=True),[])
+        procurement.assert_not_called()
+        self.assertEqual(extra.call_args.kwargs,{'kinds':('uv','osa','reasons'),'refresh_bi':True})
+
     def test_explicit_secondary_repeat_has_independent_attempt_receipt(self):
         with patch.object(secondary,'BINDING',Mock(read_bytes=Mock(return_value=b'binding'))),patch.dict('os.environ',{'REPORT_REPEAT_KEY':''}):
             original=secondary.receipt_name('2026-12-02',115)
