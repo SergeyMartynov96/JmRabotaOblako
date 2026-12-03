@@ -46,6 +46,39 @@ class ReadOnlyChecks(unittest.TestCase):
         client.request('/site/login')
         self.assertEqual(client.opener.open.call_args.kwargs['timeout'],35)
 
+    def test_exhausted_http_read_uses_same_approved_browser_request(self):
+        from unittest.mock import MagicMock,patch
+        context=MagicMock();response=context.request.get.return_value
+        response.status=200;response.url=module.SU+'/turnover/supplyRequest/report';response.text.return_value='complete'
+        client=module.ReadOnlySU(context);client.opener=MagicMock();client.opener.handlers=[]
+        client.opener.open.side_effect=TimeoutError()
+        with patch.object(module.time,'sleep'):
+            self.assertEqual(client.request('/turnover/supplyRequest/report'),'complete')
+        self.assertEqual(client.opener.open.call_count,3)
+        context.request.get.assert_called_once_with(module.SU+'/turnover/supplyRequest/report',timeout=60000)
+        self.assertTrue(client.browser_transport)
+        context.request.post.assert_not_called()
+        with self.assertRaises(ValueError):client.request('/turnover/supplyRequest/edit/123',{'quantity':1})
+        context.request.post.assert_not_called()
+
+    def test_browser_fallback_does_not_bypass_http_denial_or_tls_failure(self):
+        from unittest.mock import MagicMock
+        import urllib.error,ssl
+        for failure in (urllib.error.HTTPError('private',403,'private',{},None),urllib.error.URLError(ssl.SSLCertVerificationError())):
+            context=MagicMock();client=module.ReadOnlySU(context);client.opener=MagicMock()
+            client.opener.open.side_effect=failure
+            with self.assertRaises(type(failure)):client.request('/site/login')
+            context.request.get.assert_not_called()
+
+    def test_browser_transport_posts_only_login_or_read_report_and_rejects_redirect(self):
+        from unittest.mock import MagicMock
+        context=MagicMock();client=module.ReadOnlySU(context);client.browser_transport=True
+        response=context.request.post.return_value;response.status=200;response.url=module.SU+'/turnover/supplyRequest/report';response.text.return_value='complete'
+        self.assertEqual(client.request('/turnover/supplyRequest/report',{'day':'test'}),'complete')
+        self.assertEqual(context.request.post.call_args.kwargs['data'],b'day=test')
+        response.url='https://example.com/foreign'
+        with self.assertRaisesRegex(RuntimeError,'approved origin'):client.request('/turnover/supplyRequest/report',{'day':'test'})
+
     def test_write_endpoints_rejected_before_network(self):
         client = module.ReadOnlySU()
         for path in ("/turnover/supplyRequest/edit/123", "/site/logout", "https://example.com/"):

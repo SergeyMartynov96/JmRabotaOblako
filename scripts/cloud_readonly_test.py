@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -150,9 +151,38 @@ def credentials():
 
 
 class ReadOnlySU:
-    def __init__(self):
+    def __init__(self, browser_context=None):
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.browser_context = browser_context
+        self.browser_transport = False
+
+    def browser_read(self, path, encoded, timeout):
+        # Called only after request() has validated the exact read endpoint.
+        context = self.browser_context
+        if encoded is None:
+            response = context.request.get(SU + path, timeout=timeout * 1000)
+        else:
+            response = context.request.post(SU + path, data=encoded,
+                headers={'Content-Type':'application/x-www-form-urlencoded'}, timeout=timeout * 1000)
+        if response.status != 200:
+            raise RuntimeError('SU browser read HTTP ' + str(response.status))
+        expected, actual = urllib.parse.urlsplit(SU + path), urllib.parse.urlsplit(response.url)
+        if (actual.scheme, actual.netloc) != ('https', 'su.lifemart.ru'):
+            raise RuntimeError('SU browser read left approved origin')
+        if expected.path != '/site/login' and actual.path != expected.path:
+            raise RuntimeError('SU browser read left approved endpoint')
+        return response.text()
+
+    def activate_browser_transport(self):
+        cookies=[]
+        for handler in self.opener.handlers:
+            if hasattr(handler,'cookiejar'):
+                cookies.extend({'name':c.name,'value':c.value,'domain':c.domain,
+                    'path':c.path,'secure':c.secure} for c in handler.cookiejar)
+        if cookies:self.browser_context.add_cookies(cookies)
+        self.browser_transport=True
+        print('SU: using browser transport for the same approved read endpoints.',flush=True)
 
     def request(self, path, data=None):
         allowed_posts = {"/site/login", "/turnover/supplyRequest/report"}
@@ -172,6 +202,8 @@ class ReadOnlySU:
         # Keep retries limited and give only approved card GETs a longer wait.
         read_timeout = 60 if parsed.path == '/turnover/supplyRequest/report' or (
             data is None and re.fullmatch(r"/turnover/supplyRequest/view/\d+", parsed.path)) else 35
+        if self.browser_transport:
+            return self.browser_read(path, encoded, read_timeout)
         for attempt in range(attempts):
             try:
                 with self.opener.open(SU + path, encoded, timeout=read_timeout) as response:
@@ -179,8 +211,12 @@ class ReadOnlySU:
             except urllib.error.HTTPError as exc:
                 if exc.code not in (429, 500, 502, 503, 504) or attempt + 1 == attempts:
                     raise
-            except (TimeoutError, urllib.error.URLError):
+            except (TimeoutError, urllib.error.URLError) as exc:
+                if isinstance(getattr(exc,'reason',None),ssl.SSLCertVerificationError):raise
                 if attempt + 1 == attempts:
+                    if self.browser_context is not None:
+                        self.activate_browser_transport()
+                        return self.browser_read(path, encoded, read_timeout)
                     raise
             # No URLs, remote error text, credentials or request bodies in logs.
             print('Read-only SU request retry after transient network failure.', flush=True)
