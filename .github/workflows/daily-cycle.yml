@@ -35,7 +35,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REVIEW_PUBLIC_KEY: ${{ inputs.review_public_key }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      RESUME_CYCLE: ${{ inputs.resume_from }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -47,6 +46,7 @@ jobs:
         run: echo "date=$(TZ=Asia/Yekaterinburg date +%F)" >> "$GITHUB_OUTPUT"
       - name: Coordinate business stage and send one private result
         env:
+          RESUME_CYCLE: ${{ inputs.resume_from }}
           STAGE: ${{ inputs.stage || (github.event.schedule == '0 2 * * *' && 'morning' || github.event.schedule == '0 3 * * *' && 'reports' || 'suppliers') }}
           STATUS: ${{ inputs.operation == 'status' }}
           VERIFY: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' }}
