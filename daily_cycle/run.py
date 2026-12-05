@@ -73,6 +73,27 @@ def completed_cycle(day,stage):
     return False
 
 
+def resumed_children(day,stage,source):
+    if not source:return {}
+    if not re.fullmatch(r'\d+',source):raise RuntimeError('Invalid recovery cycle')
+    parent=api('/actions/runs/'+source)
+    same_day=lambda run:dt.datetime.fromisoformat(run['created_at'].replace('Z','+00:00')).astimezone(TZ).date()==day
+    if not (parent.get('path')=='.github/workflows/daily-cycle.yml' and parent.get('head_branch')=='main'
+            and parent.get('display_title')=='LifeMart cycle '+stage and parent.get('status')=='completed'
+            and parent.get('conclusion') in ('failure','timed_out') and same_day(parent)):
+        raise RuntimeError('Recovery requires failed same-day business cycle')
+    result={}
+    for file,_,_ in STEPS[stage]:
+        runs=api('/actions/workflows/'+file+'/runs?event=workflow_dispatch&branch=main&per_page=50')['workflow_runs']
+        matches=[r for r in runs if r.get('display_title','').endswith('[cycle:'+source+']')
+                 and r.get('path')=='.github/workflows/'+file and r.get('head_branch')=='main'
+                 and r.get('event')=='workflow_dispatch' and same_day(r)]
+        if len(matches)>1:raise RuntimeError('Ambiguous recovery child')
+        if matches and matches[0].get('status')=='completed' and matches[0].get('conclusion')=='success':
+            result[file]=matches[0]
+    return result
+
+
 def morning_dependency(day):
     deadline=time.monotonic()+60*60
     while time.monotonic()<deadline:
@@ -201,11 +222,15 @@ def main():
         print('{"cycle_skipped":"already_complete"}');return
     done=[];current='проверка готовности';failure=None
     try:
+        recovered=resumed_children(day,stage,os.getenv('RESUME_CYCLE',''))
         if stage=='reports':
             morning_dependency(day)
             report_preflight(day)
         for file,label,inputs in STEPS[stage]:
-            current=label;run=child(file,inputs,str(own['id']),day)
+            current=label
+            run=recovered.get(file)
+            if run is None:run=child(file,inputs,str(own['id']),day)
+            else:print(json.dumps({'reused_successful_child':run['id'],'workflow':file}),flush=True)
             if run['conclusion']!='success':
                 import subprocess
                 result=subprocess.run(['gh','run','view',str(run['id']),'--repo',os.environ['GITHUB_REPOSITORY'],'--log-failed'],capture_output=True,text=True,timeout=60)

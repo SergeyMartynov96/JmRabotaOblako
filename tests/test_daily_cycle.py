@@ -105,3 +105,22 @@ class Cycle(unittest.TestCase):
         import os
         with patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_RUN_ID':'99'}),patch('sys.argv',['run','--stage','morning','--status']),patch.object(run,'api',return_value={'created_at':'2026-11-28T02:00:00Z'}),patch.object(run,'valid_day',return_value=dt.date(2026,11,28)),patch.object(run,'completed_cycle',return_value=True),patch.object(run,'child') as child,patch.object(run,'notify') as notify:
             run.main();child.assert_not_called();notify.assert_called_once()
+
+class ResumeConfirmedChildren(unittest.TestCase):
+    def test_only_successful_children_from_exact_failed_day_and_stage_are_reused(self):
+        day=dt.date(2026,12,5)
+        parent={'path':'.github/workflows/daily-cycle.yml','head_branch':'main','display_title':'LifeMart cycle morning','status':'completed','conclusion':'failure','created_at':'2026-12-05T02:00:00Z'}
+        def api(path):
+            if path=='/actions/runs/123':return parent
+            file=path.split('/workflows/')[1].split('/runs')[0]
+            return {'workflow_runs':[{'id':456,'path':'.github/workflows/'+file,'head_branch':'main','event':'workflow_dispatch','display_title':'child [cycle:123]','created_at':'2026-12-05T02:01:00Z','status':'completed','conclusion':'success' if file=='daily-metrics.yml' else 'failure'}]}
+        with patch.object(run,'api',side_effect=api):
+            result=run.resumed_children(day,'morning','123')
+        self.assertEqual(list(result),['daily-metrics.yml'])
+        self.assertEqual(result['daily-metrics.yml']['id'],456)
+        for field,value in [('created_at','2026-12-04T02:00:00Z'),('head_branch','feature'),('display_title','LifeMart cycle morning (verify)'),('conclusion','success')]:
+            changed={**parent,field:value}
+            with patch.object(run,'api',return_value=changed),self.assertRaises(RuntimeError):run.resumed_children(day,'morning','123')
+    def test_no_recovery_source_does_not_read_prior_runs(self):
+        with patch.object(run,'api') as api:self.assertEqual(run.resumed_children(dt.date(2026,12,5),'morning',''),{})
+        api.assert_not_called()
