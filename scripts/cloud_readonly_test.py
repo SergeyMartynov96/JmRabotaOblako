@@ -170,7 +170,8 @@ class ReadOnlySU:
         expected, actual = urllib.parse.urlsplit(SU + path), urllib.parse.urlsplit(response.url)
         if (actual.scheme, actual.netloc) != ('https', 'su.lifemart.ru'):
             raise RuntimeError('SU browser read left approved origin')
-        if expected.path != '/site/login' and actual.path != expected.path:
+        root_redirect=expected.path=='/' and actual.path in ('/','/site/login','/dashboad/dashboad/index')
+        if expected.path != '/site/login' and actual.path != expected.path and not root_redirect:
             raise RuntimeError('SU browser read left approved endpoint')
         return response.text()
 
@@ -190,7 +191,7 @@ class ReadOnlySU:
         if parsed.scheme or parsed.netloc:
             raise ValueError("Only relative SU paths are permitted")
         allowed_gets = (
-            "/site/login", "/dashboad/api/header", "/turnover/supplyRequest/report")
+            "/", "/site/login", "/dashboad/api/header", "/turnover/supplyRequest/report")
         if data is not None and parsed.path not in allowed_posts:
             raise ValueError("Application writes are forbidden")
         if data is None and parsed.path not in allowed_gets and not re.fullmatch(
@@ -224,7 +225,7 @@ class ReadOnlySU:
 
     def login(self):
         username, password = credentials()
-        self.request("/site/login")
+        self.request("/")
         result = self.request("/site/login", {
             "LoginForm[username]": username, "LoginForm[password]": password, "yt0": "Войти"})
         if "LoginForm[password]" in result:

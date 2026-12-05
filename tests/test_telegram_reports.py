@@ -312,16 +312,23 @@ class ReportBrowserLoginFallback(unittest.TestCase):
 
     def test_browser_mode_uses_active_login_page_without_repeating_http_failure(self):
         from unittest.mock import Mock
-        from daily_metrics.extended_io import BIReports,BI
+        from daily_metrics.extended_io import BIReports,BI,SU
         browser=Mock();client=Mock();client._authenticated=False
         client.ensure_authenticated.side_effect=TimeoutError('cached HTTP failure')
         page=browser.new_context.return_value.new_page.return_value
-        page.goto.return_value.status=200;page.url=BI+'/superset/dashboard/37/'
+        calls=[]
+        def navigate(url,**kwargs):
+            calls.append(url)
+            page.url=(SU+'/site/login' if len(calls)==1 else SU+'/dashboad/dashboad/index') if url==SU+'/' else BI+'/superset/dashboard/37/'
+            return Mock(status=200)
+        page.goto.side_effect=navigate
         reader=BIReports(browser,client,browser_login=True);reader._browser_login=Mock()
         reader.authenticate()
         reader._browser_login.assert_called_once_with(page)
         client.ensure_authenticated.assert_not_called()
-        self.assertEqual(page.bring_to_front.call_count,2)
+        self.assertEqual(calls[:2],[SU+'/',SU+'/'])
+        self.assertIn('/login/accounting?',calls[2])
+        self.assertEqual(page.bring_to_front.call_count,3)
 
 
 class SharedReportTransport(unittest.TestCase):

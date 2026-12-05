@@ -7,7 +7,8 @@ class ReportSUReports(SUReports):
     def __init__(self):
         super().__init__();self.login_deadline=None
     def request(self,path,data=None):
-        if path!='/site/login':return super().request(path,data)
+        if path not in ('/','/site/login'):return super().request(path,data)
+        if path=='/' and data is not None:raise ValueError('Home page is read-only')
         if self.login_deadline is None:self.login_deadline=time.monotonic()+140
         print('SU: login stage '+('form' if data is None else 'submission'),flush=True)
         encoded=urllib.parse.urlencode(data,doseq=True).encode() if data is not None else None
