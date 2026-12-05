@@ -73,12 +73,12 @@ class SUReports:
         self._authenticated=False
         self._login_error=None
     def request(self,path,data=None):
-        if urllib.parse.urlsplit(path).path not in ('/site/login',REVENUE,WRITEOFF, '/handbook/biSupersetSettings/index', '/turnover/waybill/report', '/turnover/waybill/contractorAutocomplete'):
+        if urllib.parse.urlsplit(path).path not in ('/','/site/login',REVENUE,WRITEOFF, '/handbook/biSupersetSettings/index', '/turnover/waybill/report', '/turnover/waybill/contractorAutocomplete'):
             raise ValueError('Only metrics read endpoints allowed')
         if data is not None and urllib.parse.urlsplit(path).path not in ('/site/login',REVENUE):
             raise ValueError('Only login and revenue report POST allowed')
         encoded=urllib.parse.urlencode(data,doseq=True).encode() if data is not None else None
-        fast=urllib.parse.urlsplit(path).path=='/site/login'
+        fast=urllib.parse.urlsplit(path).path in ('/','/site/login')
         report=urllib.parse.urlsplit(path).path in (REVENUE,WRITEOFF,'/turnover/waybill/report')
         attempts=3 if fast or report else 1
         report_budget=660 if path==REVENUE else 180
@@ -114,7 +114,7 @@ class SUReports:
         if os.getenv('GITHUB_ACTIONS')=='true':
             for item in (username,password):
                 print('::add-mask::'+item.replace('%','%25').replace('\r','%0D').replace('\n','%0A'),flush=True)
-        self.request('/site/login')
+        self.request('/')
         html=self.request('/site/login',{'LoginForm[username]':username,'LoginForm[password]':password,'yt0':'Войти'})
         if 'LoginForm[password]' in html:
             raise StructureError('SU login failed')

@@ -382,7 +382,7 @@ class InitialBIPageReadiness(unittest.TestCase):
         def token(*args,**kwargs):
             events.append('csrf');return Mock(json_value=lambda:'test-csrf')
         page.wait_for_function.side_effect=token
-        reader=BIReports(browser,client);reader.authenticate()
+        reader=BIReports(browser,client);reader._open_su_home=Mock();reader.authenticate()
         self.assertEqual(events,['active','commit','ready','csrf'])
         page.wait_for_url.assert_called_once_with(BI+'/superset/**',wait_until='commit',timeout=ANY)
         self.assertIs(reader.context,browser.new_context.return_value)
@@ -467,7 +467,7 @@ class InitialBIResources(unittest.TestCase):
         browser=Mock();client=Mock();client._authenticated=True;client.opener.handlers=[]
         context=browser.new_context.return_value;page=context.new_page.return_value
         page.url=BI+'/superset/dashboard/37/';page.goto.return_value.status=200
-        BIReports(browser,client).authenticate()
+        reader=BIReports(browser,client);reader._open_su_home=Mock();reader.authenticate()
         handler=context.route.call_args.args[1]
         for kind in ('document','script','stylesheet','xhr','fetch'):
             route=Mock();route.request.resource_type=kind;handler(route)
