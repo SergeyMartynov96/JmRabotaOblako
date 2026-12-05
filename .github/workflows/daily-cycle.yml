@@ -12,6 +12,10 @@ on:
         description: Optional public encryption key for private report diagnostics
         type: string
         default: ''
+      resume_from:
+        description: Optional failed same-day cycle; reuse its confirmed successful children
+        type: string
+        default: ''
       operation:
         description: Verify sends nothing; reports verification checks five actual delivery receipts
         type: choice
@@ -31,6 +35,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REVIEW_PUBLIC_KEY: ${{ inputs.review_public_key }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      RESUME_CYCLE: ${{ inputs.resume_from }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
