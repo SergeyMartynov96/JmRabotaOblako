@@ -23,9 +23,16 @@ def route(source,now,repo):
     return None
 
 
-def existing(stage,day):
+def existing(stage,day,recovery_since=None):
     rows=api('/actions/workflows/daily-cycle.yml/runs?branch=main&per_page=100')['workflow_runs']
-    return any(r.get('display_title')=='LifeMart cycle '+stage and dt.datetime.fromisoformat(r['created_at'].replace('Z','+00:00')).astimezone(TZ).date()==day for r in rows)
+    cutoff=dt.datetime.fromisoformat(recovery_since.replace('Z','+00:00')) if recovery_since else None
+    for r in rows:
+        created=dt.datetime.fromisoformat(r['created_at'].replace('Z','+00:00'))
+        if r.get('display_title')!='LifeMart cycle '+stage or created.astimezone(TZ).date()!=day:continue
+        # A newly successful morning recovery may replace an older failed report
+        # cycle. Never replace an active/successful run or retry this same handoff.
+        if cutoff is None or created>=cutoff or r.get('status')!='completed' or r.get('conclusion')=='success':return True
+    return False
 
 
 def late_notice(stage,day):
@@ -49,19 +56,21 @@ def main():
     stage=route(source,now,os.environ['GITHUB_REPOSITORY'])
     if not stage:print('{"relay_skipped":"unrelated_source"}');return
     day=now.date()
+    recovery_since=(source['created_at'] if source.get('path')=='.github/workflows/daily-cycle.yml'
+                    and source.get('display_title')=='LifeMart cycle morning' and stage=='reports' else None)
     if stage=='morning' and completed_cycle(day,'morning'):stage='reports'
     if args.verify:print(json.dumps({'relay_verified':True,'stage':stage,'dispatches':0}));return
-    if existing(stage,day):print(json.dumps({'relay_skipped':'cycle_already_created','stage':stage}));return
+    if existing(stage,day,recovery_since):print(json.dumps({'relay_skipped':'cycle_already_created','stage':stage}));return
     # The morning completion event can arrive before the report release time.
     due=dt.datetime.combine(day,dt.time(HOURS[stage]),TZ)
     while dt.datetime.now(TZ)<due:
         time.sleep(min(20,(due-dt.datetime.now(TZ)).total_seconds()))
     if dt.datetime.now(TZ).date()!=day:raise RuntimeError('Relay date changed')
     if stage=='reports' and not completed_cycle(day,'morning'):raise RuntimeError('Morning completion receipt missing')
-    if existing(stage,day):print(json.dumps({'relay_skipped':'cycle_already_created','stage':stage}));return
+    if existing(stage,day,recovery_since):print(json.dumps({'relay_skipped':'cycle_already_created','stage':stage}));return
     # One POST only; an uncertain dispatch response is never blindly repeated.
     api('/actions/workflows/daily-cycle.yml/dispatches',{'ref':'main','inputs':{'stage':stage,'operation':'run'}})
     print(json.dumps({'relay_dispatch_accepted':True,'stage':stage,'source_run':int(ident)}),flush=True)
-    late_notice(stage,day)
+    if recovery_since is None:late_notice(stage,day)
 
 if __name__=='__main__':main()

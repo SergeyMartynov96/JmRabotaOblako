@@ -62,3 +62,26 @@ class Relay(unittest.TestCase):
             clock.now.return_value=self.now(7)+dt.timedelta(minutes=1)
             relay.late_notice('morning',self.now(7).date())
             notice.assert_not_called()
+
+class RecoveryHandoff(unittest.TestCase):
+    def test_new_successful_morning_releases_reports_after_older_failed_reports(self):
+        day=dt.date(2026,12,5)
+        failed={'display_title':'LifeMart cycle reports','created_at':'2026-12-05T03:00:00Z','status':'completed','conclusion':'failure'}
+        with patch.object(relay,'api',return_value={'workflow_runs':[failed]}):
+            self.assertTrue(relay.existing('reports',day))
+            self.assertFalse(relay.existing('reports',day,'2026-12-05T04:00:00Z'))
+        for changed in ({'status':'in_progress','conclusion':None},{'conclusion':'success'},{'created_at':'2026-12-05T04:10:00Z'}):
+            with patch.object(relay,'api',return_value={'workflow_runs':[{**failed,**changed}]}):
+                self.assertTrue(relay.existing('reports',day,'2026-12-05T04:00:00Z'))
+
+    def test_verified_morning_completion_dispatches_reports_once_without_missing_timer_notice(self):
+        source={'id':4,'path':'.github/workflows/daily-cycle.yml','display_title':'LifeMart cycle morning','head_branch':'main','head_repository':{'full_name':'owner/repo'},'status':'completed','event':'workflow_dispatch','conclusion':'success','created_at':'2026-12-05T04:00:00Z'}
+        now=dt.datetime(2026,12,5,10,tzinfo=relay.TZ)
+        with tempfile.TemporaryDirectory() as folder:
+            event=Path(folder)/'event.json';event.write_text(json.dumps({'workflow_run':{'id':4}}))
+            with patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_EVENT_NAME':'workflow_run','GITHUB_EVENT_PATH':str(event),'GITHUB_REPOSITORY':'owner/repo'}),patch('sys.argv',['relay']),patch.object(relay.dt,'datetime',wraps=dt.datetime) as clock,patch.object(relay,'completed_cycle',return_value=True),patch.object(relay,'existing',return_value=False) as existing,patch.object(relay,'late_notice') as notice,patch.object(relay,'api',side_effect=[source,None]) as api:
+                clock.now.return_value=now;relay.main()
+                self.assertEqual(api.call_count,2)
+                self.assertEqual(api.call_args.args[1]['inputs'],{'stage':'reports','operation':'run'})
+                self.assertEqual(existing.call_args.args,('reports',now.date(),source['created_at']))
+                notice.assert_not_called()
