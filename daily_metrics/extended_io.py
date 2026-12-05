@@ -94,8 +94,8 @@ class BIReports:
             try:
                 # Every new browser session starts from SU's root, never from
                 # a remembered report or Superset tab.
-                self._open_su_home(page)
                 context.route('**/*',session_documents)
+                self._open_su_home(page)
                 started=time.monotonic()
                 page.bring_to_front()
                 print('BI: accounting document navigation',flush=True)
@@ -150,29 +150,36 @@ class BIReports:
             self._auth_error=exc
             context.close();raise
 
-    def _open_su_home(self,page):
-        deadline=time.monotonic()+180
+    def _load_su_home_document(self,page,deadline):
+        from playwright.sync_api import TimeoutError as BrowserTimeout
         def remaining():return max(1,int((deadline-time.monotonic())*1000))
-        page.bring_to_front()
+        for attempt in range(2):
+            page.bring_to_front()
+            try:
+                response=(page.goto(SU+'/',wait_until='commit',timeout=min(60000,remaining())) if attempt==0
+                          else page.reload(wait_until='commit',timeout=remaining()))
+                if response is None or response.status!=200:raise StructureError('SU home HTTP '+str(response.status if response else 0))
+                location=urllib.parse.urlsplit(page.url)
+                if (location.scheme,location.hostname)!=('https','su.lifemart.ru'):raise StructureError('SU home left approved origin')
+                if location.path=='/site/login':return True
+                if location.path not in ('/','/dashboad/dashboad/index'):raise StructureError('SU home did not reach the main dashboard')
+                page.wait_for_function("""() => document.readyState==='complete' &&
+                    !document.querySelector('input[type="password"]') && !!document.body""",
+                    timeout=min(60000,remaining()) if attempt==0 else remaining())
+                return False
+            except BrowserTimeout:
+                if attempt or time.monotonic()>=deadline:raise
+                print('SU: reloading incomplete home page within the same three-minute window',flush=True)
+
+    def _open_su_home(self,page):
         print('SU: opening home page before BI',flush=True)
-        response=page.goto(SU+'/',wait_until='commit',timeout=remaining())
-        if response is None or response.status!=200:raise StructureError('SU home HTTP '+str(response.status if response else 0))
-        location=urllib.parse.urlsplit(page.url)
-        if (location.scheme,location.hostname)!=('https','su.lifemart.ru'):raise StructureError('SU home left approved origin')
-        if location.path=='/site/login':
+        if self._load_su_home_document(page,time.monotonic()+180):
             self._su_home_login_form=True
             try:self._browser_login(page)
             finally:self._su_home_login_form=False
             # Ignore a remembered destination after login; always return home.
-            deadline=time.monotonic()+180
-            page.bring_to_front()
-            response=page.goto(SU+'/',wait_until='commit',timeout=remaining())
-            if response is None or response.status!=200:raise StructureError('SU authenticated home unavailable')
-            location=urllib.parse.urlsplit(page.url)
-        if (location.scheme,location.hostname)!=('https','su.lifemart.ru') or location.path not in ('/','/dashboad/dashboad/index'):
-            raise StructureError('SU home did not reach the main dashboard')
-        page.wait_for_function("""() => document.readyState==='complete' &&
-            !document.querySelector('input[type="password"]') && !!document.body""",timeout=remaining())
+            if self._load_su_home_document(page,time.monotonic()+180):
+                raise StructureError('SU authenticated home unavailable')
         print('{"su_home_ready":true,"start_from_root":true}',flush=True)
 
     def _load_su_login_form(self,page,deadline):
