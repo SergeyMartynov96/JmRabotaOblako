@@ -58,6 +58,15 @@ class FreshSessionRetry(unittest.TestCase):
         result,calls=self.execute(['АВ12: uv source failed (ConnectionError)','АВ12: revenue source failed (URLError)'])
         self.assertEqual(result,0);self.assertEqual(len(calls),2)
 
+    def test_api_request_network_codes_are_safe_retryable_errors(self):
+        from daily_metrics.extended_io import browser_transport_failure
+        BrowserError=type('Error',(Exception,),{'__module__':'playwright._impl._errors'})
+        for code in ('ETIMEDOUT','ECONNRESET','EAI_AGAIN','EPIPE'):
+            with self.subTest(code=code):
+                failure=browser_transport_failure(BrowserError('private-url read '+code))
+                self.assertIsInstance(failure,ConnectionError)
+                self.assertNotIn('private',str(failure))
+
     def test_certificate_and_unknown_browser_errors_remain_nonretryable(self):
         from daily_metrics.extended_io import browser_transport_failure
         BrowserError=type('Error',(Exception,),{'__module__':'playwright._impl._errors'})

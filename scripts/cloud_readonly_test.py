@@ -21,6 +21,9 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+# Also support the production entrypoint: python3 scripts/cloud_production.py.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 SU = "https://su.lifemart.ru"
 BRANCHES = (
     ("АВ12", 115, "10oYGVjhn5AEEz62CTDbYWRtfLRPk715oh9jT6CPoH5Y", "672003479"),
@@ -159,14 +162,33 @@ class ReadOnlySU:
 
     def browser_read(self, path, encoded, timeout):
         # Called only after request() has validated the exact read endpoint.
+        from daily_metrics.extended_io import browser_transport_failure
+        from playwright.sync_api import TimeoutError as BrowserTimeout
         context = self.browser_context
-        if encoded is None:
-            response = context.request.get(SU + path, timeout=timeout * 1000)
-        else:
-            response = context.request.post(SU + path, data=encoded,
-                headers={'Content-Type':'application/x-www-form-urlencoded'}, timeout=timeout * 1000)
-        if response.status != 200:
-            raise RuntimeError('SU browser read HTTP ' + str(response.status))
+        deadline = time.monotonic() + 2 * timeout
+        for attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ConnectionError('SU browser read deadline exhausted')
+            budget = min(timeout * 1000, max(1, int(remaining * 1000)))
+            try:
+                if encoded is None:
+                    response = context.request.get(SU + path, timeout=budget)
+                else:
+                    response = context.request.post(SU + path, data=encoded,
+                        headers={'Content-Type':'application/x-www-form-urlencoded'}, timeout=budget)
+                if response.status in (429, 500, 502, 503, 504):
+                    raise ConnectionError('Temporary SU browser server response')
+                if response.status != 200:
+                    raise RuntimeError('SU browser read HTTP ' + str(response.status))
+                break
+            except Exception as exc:
+                failure = browser_transport_failure(exc)
+                if not isinstance(failure, (TimeoutError, BrowserTimeout, ConnectionError)):
+                    raise
+                if attempt:
+                    raise ConnectionError('SU browser read transport unavailable') from None
+                print('SU: retrying the same approved read after network failure.', flush=True)
         expected, actual = urllib.parse.urlsplit(SU + path), urllib.parse.urlsplit(response.url)
         if (actual.scheme, actual.netloc) != ('https', 'su.lifemart.ru'):
             raise RuntimeError('SU browser read left approved origin')
