@@ -2,7 +2,8 @@ import urllib.parse,time
 from PIL import ImageChops
 import pypdfium2 as pdfium
 from daily_metrics.io import csv_sheet,native_cell
-from daily_metrics.core import a1,value,number,StructureError
+from daily_metrics.core import a1,value,number,StructureError,DASH
+from xk_metrics.sources import approved_missing_tops,TOP_FIELDS
 from xk_metrics.layout import candidates,targets
 
 
@@ -14,7 +15,9 @@ def preflight(store,day):
     if len(found)!=1:raise StructureError('Store summary reporting date missing or ambiguous')
     row,header=found[0];fields,reasons,lower=targets(rows,store,row,header,day)
     for name,(r,c) in fields.items():
-        try:number(value(rows,r,c))
+        literal=value(rows,r,c)
+        if literal==DASH and name in TOP_FIELDS and approved_missing_tops(store,day):continue
+        try:number(literal)
         except StructureError:raise StructureError('Summary metrics not ready: '+name) from None
     return header,lower
 
@@ -53,3 +56,4 @@ def capture(context,store,day,destination):
         if not bbox:raise StructureError('Empty store summary image')
         image.crop((max(0,bbox[0]-8),max(0,bbox[1]-8),min(image.width,bbox[2]+8),min(image.height,bbox[3]+8))).save(destination)
     finally:pdf.close()
+

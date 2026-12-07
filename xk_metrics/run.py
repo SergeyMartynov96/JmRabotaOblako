@@ -9,7 +9,7 @@ from daily_metrics.run import check_date
 from daily_metrics.extended_core import percent_literal,key
 from .config import STORES
 from .layout import candidates,targets
-from .sources import Client,Sources,resolve_branch,read_tops
+from .sources import Client,Sources,resolve_branch,read_tops,approved_missing_tops,TOP_FIELDS
 TZ=ZoneInfo('Asia/Yekaterinburg')
 
 
@@ -56,13 +56,14 @@ def plan(sheet,store,branch,client,sources,day):
         'invoices':sources.read('invoices',branch,day),
     }
     osa=sources.osa_pair(branch,day);metrics.update(zip(('osa11','osa20'),osa))
-    metrics.update(zip(('food','dessert','japan'),read_tops(store,day)))
+    metrics.update(zip(TOP_FIELDS,read_tops(store,day)))
     procurement_rows=csv_sheet(branch.book,branch.procurement_gid)
     metrics['procurement']=procurement_value(procurement_rows,store,day)
-    if any(v is None or v==DASH for v in metrics.values()):raise StructureError('Required daily source unavailable')
+    if any(v is None or (v==DASH and not (k in TOP_FIELDS and approved_missing_tops(store,day)))
+           for k,v in metrics.items()):raise StructureError('Required daily source unavailable')
     result=[]
     for name,amount in metrics.items():
-        literal=percent_literal(amount,branch.name,2 if name=='uv' else 1) if name in ('uv','osa11','osa20') else money(amount)
+        literal=percent_literal(amount,branch.name,2 if name=='uv' else 1) if name in ('uv','osa11','osa20') else (DASH if amount==DASH else money(amount))
         result.append((fields[name],literal))
     result.append((fields['lower_revenue'],money(metrics['revenue'])))
     # Unknown or absent source reasons are deliberately not written.
@@ -136,3 +137,4 @@ def main(store_name):
             if isinstance(exc,urllib.error.HTTPError) and exc.code not in (429,500,502,503,504):raise
             if attempt:raise
             print('Transient source failure; retrying this store in a fresh session',flush=True)
+
