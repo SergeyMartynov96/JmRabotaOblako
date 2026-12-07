@@ -1,5 +1,6 @@
 """Read-only adapters for the owner's three additional BI sources."""
 import json
+import re
 import time
 import os
 import ssl
@@ -30,6 +31,10 @@ def browser_transport_failure(exc):
         for code in codes:
             if 'net::'+code in str(exc):
                 print('BI: browser network failure '+code,flush=True)
+                return ConnectionError('Browser network transport unavailable')
+        for code in ('ETIMEDOUT','ECONNRESET','ECONNREFUSED','EAI_AGAIN','ENOTFOUND','EPIPE'):
+            if re.search(r'\b'+code+r'\b',str(exc)):
+                print('SU/BI: browser network failure '+code,flush=True)
                 return ConnectionError('Browser network transport unavailable')
     return exc
 

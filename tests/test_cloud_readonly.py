@@ -79,6 +79,33 @@ class ReadOnlyChecks(unittest.TestCase):
         response.url='https://example.com/foreign'
         with self.assertRaisesRegex(RuntimeError,'approved origin'):client.request('/turnover/supplyRequest/report',{'day':'test'})
 
+    def test_browser_network_read_retries_but_denial_and_unknown_errors_stop(self):
+        from unittest.mock import MagicMock
+        BrowserError=type('Error',(Exception,),{'__module__':'playwright._impl._errors'})
+        for failure,count in ((BrowserError('read ECONNRESET private-url'),2),
+                              (BrowserError('certificate failure'),1),
+                              (BrowserError('unknown script error'),1)):
+            with self.subTest(count=count,message=str(failure)):
+                context=MagicMock();client=module.ReadOnlySU(context);client.browser_transport=True
+                response=MagicMock(status=200,url=module.SU+'/turnover/supplyRequest/view/123')
+                response.text.return_value='complete'
+                context.request.get.side_effect=[failure,response]
+                if count==2:
+                    self.assertEqual(client.request('/turnover/supplyRequest/view/123'),'complete')
+                    self.assertEqual(context.request.get.call_args_list[0],context.request.get.call_args_list[1])
+                else:
+                    with self.assertRaises(BrowserError):client.request('/turnover/supplyRequest/view/123')
+                self.assertEqual(context.request.get.call_count,count)
+                context.request.post.assert_not_called()
+
+    def test_browser_server_retry_is_bounded_and_forbidden_is_not_retried(self):
+        from unittest.mock import MagicMock
+        for status,count,exception in ((503,2,ConnectionError),(403,1,RuntimeError)):
+            context=MagicMock();client=module.ReadOnlySU(context);client.browser_transport=True
+            context.request.get.return_value.status=status
+            with self.assertRaises(exception):client.request('/turnover/supplyRequest/report')
+            self.assertEqual(context.request.get.call_count,count)
+
     def test_write_endpoints_rejected_before_network(self):
         client = module.ReadOnlySU()
         for path in ("/turnover/supplyRequest/edit/123", "/site/logout", "https://example.com/"):
