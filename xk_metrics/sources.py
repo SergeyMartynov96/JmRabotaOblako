@@ -128,6 +128,14 @@ def resolve_branch(client,store,day):
     return dataclasses.replace(store.branch,title=title)
 
 
+TOP_FIELDS=('food','dessert','japan')
+
+
+def approved_missing_tops(store,day):
+    # Owner approved a one-day exception after the store missed its evening check.
+    return store.branch.name=='К44' and day.isoformat()=='2026-12-06'
+
+
 def read_tops(store,day):
     rows=csv_sheet(store.branch.tops_book,store.tops_gid)
     groups=((1,3,33),(38,40,50),(54,56,66)) if store.branch.name=='Х76' else ((0,2,32),(35,37,47),(50,52,67))
@@ -140,7 +148,11 @@ def read_tops(store,day):
         if value(rows,header+1,c)!=expected_time:raise StructureError('Tops evening time changed')
         if not all(value(rows,r,0) for r in range(start,end)):raise StructureError('Tops product block changed')
         entries=[value(rows,r,c) for r in range(start,end)]
-        if not any(entries):raise StructureError('Tops evening marks not filled')
+        if not any(entries):
+            if approved_missing_tops(store,day):
+                output.append(DASH)
+                continue
+            raise StructureError('Tops evening marks not filled')
         if any(v not in ('','0','1') for v in entries):raise StructureError('Invalid tops marks')
         total=number(value(rows,end,c))
         if not 0<=total<=100:raise StructureError('Tops percentage outside range')
@@ -201,3 +213,4 @@ class Sources(ExtraSources):
             amount=percentage_points(row['Списания %'])
             if amount is not None:result[name]=amount
         return result
+
