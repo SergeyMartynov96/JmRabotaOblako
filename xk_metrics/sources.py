@@ -132,8 +132,8 @@ TOP_FIELDS=('food','dessert','japan')
 
 
 def approved_missing_tops(store,day):
-    # Owner approved a one-day exception after the store missed its evening check.
-    return store.branch.name=='К44' and day.isoformat()=='2026-12-06'
+    # Owner approved only these two dates after missing evening checks.
+    return store.branch.name=='К44' and day.isoformat() in ('2026-12-06','2026-12-07')
 
 
 def read_tops(store,day):

@@ -8,6 +8,13 @@ from xk_metrics.sources import read_tops
 from daily_metrics.core import StructureError
 
 class SeparateStoreMetrics(unittest.TestCase):
+    def test_missing_tops_exception_is_only_approved_k44_dates(self):
+        from xk_metrics.sources import approved_missing_tops
+        for name in ('Х76','К44'):
+            for day in (5,6,7,8):
+                self.assertEqual(approved_missing_tops(STORES[name],dt.date(2026,12,day)),
+                                 name=='К44' and day in (6,7))
+
     def test_browser_timeout_gets_one_fresh_session_retry(self):
         from playwright.sync_api import TimeoutError as BrowserTimeout
         from xk_metrics.run import main
