@@ -27,6 +27,17 @@ class FridayMeetingTests(unittest.TestCase):
     def setUp(self):
         self.p = Periods.for_day(dt.date(2026, 12, 3))
 
+    def test_native_formula_snapshot_skips_literal_and_merged_fact_cells(self):
+        from friday_meeting.writer import native_formulas
+        from friday_meeting.native import Cell
+        from unittest.mock import Mock
+        editor=Mock()
+        editor.copy_matrix.return_value=[[Cell('plan'),Cell('1','=RC[-1]'),Cell('')]]
+        editor.stable_formula.return_value='=A5'
+        cells,formulas=native_formulas(editor,4,0,3)
+        self.assertEqual(formulas,{1:'=A5'})
+        editor.stable_formula.assert_called_once_with('B5')
+
     def test_missing_top_label_is_absent_and_zero_is_real(self):
         from friday_meeting.sources import optional_top
         from daily_metrics.core import StructureError
