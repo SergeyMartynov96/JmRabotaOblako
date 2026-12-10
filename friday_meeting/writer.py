@@ -32,10 +32,11 @@ def active_rows(rows,h,c,periods):
     return previous,current
 
 
-def native_formulas(editor,r,c,width):
+def native_formulas(editor,r,c,width,formula_columns=None):
     cells=editor.copy_matrix(r,c,1,width)[0]
     # Clipboard formulas are R1C1. Read only their formula-bar A1 equivalents.
-    formulas={i:editor.stable_formula(a1(r,c+i)) for i,cell in enumerate(cells) if cell.formula}
+    indexes=formula_columns if formula_columns is not None else [i for i,cell in enumerate(cells) if cell.formula]
+    formulas={i:editor.stable_formula(a1(r,c+i)) for i in indexes}
     return cells,{i:f for i,f in formulas.items() if f.startswith('=')}
 
 
@@ -52,7 +53,7 @@ def extend_summary(editor,kind,periods):
             continue
         if any(value(rows,target,x).strip() for x in range(c,c+width)):
             raise StructureError(name+': extension row occupied')
-        cells,formulas=native_formulas(editor,current,c,width)
+        cells,formulas=native_formulas(editor,current,c,width,(1,5,3,7,8) if dessert else (1,7,3,9,11,12))
         # Keep a whole blank separator before the next vertically stacked store.
         occupied=any(value(rows,target+1,x).strip() for x in range(c,c+width))
         if occupied:
