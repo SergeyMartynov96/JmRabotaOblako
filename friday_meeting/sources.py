@@ -117,7 +117,7 @@ def dessert_metrics(payload):
     return {'revenue':revenue,'writeoff':rate*100}
 
 
-def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
+def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None,daily_ready=lambda food,tops:None):
     """Cache each source once; perform all store operations sequentially."""
     from .native import NativeSheet,literal
     from telegram_reports.session import report_bi,ReportSUReports
@@ -185,6 +185,7 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
             finally:source.page.close()
         else:dessert[name]={}  # K44 procurement deliberately skipped.
         print(name+': daily sources validated',flush=True)
+    daily_ready(food,tops)
     client=ReportSUReports()
     bi=report_bi(browser,client)
     charts=ReportCharts(bi)

@@ -27,6 +27,21 @@ class FridayMeetingTests(unittest.TestCase):
     def setUp(self):
         self.p = Periods.for_day(dt.date(2026, 12, 3))
 
+    def test_independent_weekly_tabs_do_not_write_desserts_before_bi(self):
+        from friday_meeting import writer
+        from unittest.mock import Mock,patch
+        editor=Mock()
+        with patch.object(writer,'NativeSheet',return_value=editor) as opened, \
+             patch.object(writer,'extend_summary',return_value=0), \
+             patch.object(writer,'fill_summary',return_value=5), \
+             patch.object(writer,'extend_top',return_value=False), \
+             patch.object(writer,'fill_tops',return_value=(7,2)):
+            counts=writer.apply(Mock(),self.p,{}, {},{},kinds=('food','tops'))
+        self.assertEqual(counts['summary_cells'],5)
+        self.assertEqual(counts['top_cells'],7)
+        self.assertEqual([call.args[2] for call in opened.call_args_list],
+                         [writer.SHEETS[k][0] for k in ('food','tops')])
+
     def test_native_formula_snapshot_skips_literal_and_merged_fact_cells(self):
         from friday_meeting.writer import native_formulas
         from friday_meeting.native import Cell
