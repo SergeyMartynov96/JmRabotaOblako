@@ -27,6 +27,15 @@ class FridayMeetingTests(unittest.TestCase):
     def setUp(self):
         self.p = Periods.for_day(dt.date(2026, 12, 3))
 
+    def test_required_formula_bar_reads_do_not_depend_on_clipboard_formula_attribute(self):
+        from friday_meeting.writer import native_formulas
+        from friday_meeting.native import Cell
+        from unittest.mock import Mock
+        editor=Mock();editor.copy_matrix.return_value=[[Cell(''),Cell('1'),Cell('')]]
+        editor.stable_formula.return_value='=A5'
+        self.assertEqual(native_formulas(editor,4,0,3,(1,))[1],{1:'=A5'})
+        editor.stable_formula.assert_called_once_with('B5')
+
     def test_independent_weekly_tabs_do_not_write_desserts_before_bi(self):
         from friday_meeting import writer
         from unittest.mock import Mock,patch
