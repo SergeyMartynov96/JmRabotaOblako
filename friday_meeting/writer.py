@@ -35,7 +35,7 @@ def active_rows(rows,h,c,periods):
 def native_formulas(editor,r,c,width):
     cells=editor.copy_matrix(r,c,1,width)[0]
     # Clipboard formulas are R1C1. Read only their formula-bar A1 equivalents.
-    formulas={i:editor.stable_formula(a1(r,c+i)) for i in range(width)}
+    formulas={i:editor.stable_formula(a1(r,c+i)) for i,cell in enumerate(cells) if cell.formula}
     return cells,{i:f for i,f in formulas.items() if f.startswith('=')}
 
 
