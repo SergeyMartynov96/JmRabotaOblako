@@ -447,5 +447,7 @@ _При необходимости отмечай решения, которые
 
 ### 2026-12-10 — Weekly полный первый проход
 - К44 food top06.12 содержит буквальное «нет данных»: optional_top оставляет пропуск, числовой0 остаётся фактом; неизвестный текст/диапазон за0–100 блокируется.
-- При чтении шаблона K117 выбор переходил в L117. native_formulas теперь читает formula bar только для cells с native clipboard formula, не выбирает неформульные/объединённые fact cells; обязательные формулы по-прежнему проверяются.
+- Точная причина перехода K117/K116→L: скрытый column K (подтверждено Sheets API columnMetadata.hiddenByUser=true), а не объединение. Открыты только invoice input columns пяти целевых филиалов: K,Y,BA,BP,CF. Native clipboard иногда не содержит formula attribute, поэтому required plan/calculation columns читаются formula-bar напрямую; fact cells при snapshot шаблона не обходятся.
 - Следующая попытка48544001386 упала до записи на BI template М42 (ConnectionError), хотя daily sources5 были valid. Теперь food+tops пишутся и перечитываются до BI, dessert отдельно после всех5 BI sources; общий успех только после3 verified tabs. Ошибка BI не отменяет подтверждённый прогресс первых2 вкладок.
+
+- TOP grid был1191 columns, previous week c1181 и target1191 за границей. Native menu insertion не добавила столбцы. По авторизации владельца добавлено10 пустых columns (grid1201); append_week_columns теперь сначала использует существующую пустую десятку, иначе выполняет menu chain с ожиданием между клавишами. Пустота target проверяется до копирования.
