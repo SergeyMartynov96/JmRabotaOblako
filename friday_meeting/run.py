@@ -48,15 +48,24 @@ def main():
                 def progress(stage):
                     nonlocal phase
                     phase=stage
-                food,dessert,tops=collect(browser,periods,progress=progress)
+                written_counts={}
+                def save_stage(kinds,food,dessert,tops):
+                    nonlocal phase
+                    phase='запись и проверка '+', '.join(kinds)
+                    result['writes']=None
+                    counts=apply(browser,periods,food,dessert,tops,kinds=kinds)
+                    for key,count in counts.items():written_counts[key]=written_counts.get(key,0)+count
+                    result.update(written_counts)
+                    result['writes']=written_counts['summary_cells']+written_counts['top_cells']
+                    result.setdefault('verified_tabs',[]).extend(kinds)
+                    Path('friday-result.json').write_text(json.dumps(result,ensure_ascii=False))
+                def daily_ready(food,tops):
+                    if args.operation=='apply':save_stage(('food','tops'),food,{},tops)
+                food,dessert,tops=collect(browser,periods,progress=progress,daily_ready=daily_ready)
                 result['stores_validated']=len(food)
                 result['top_observations']=len(tops)
                 if args.operation=='apply':
-                    phase='запись и проверка трёх вкладок'
-                    result['writes']=None  # Partial writes are unknown until the full batch is verified.
-                    counts=apply(browser,periods,food,dessert,tops)
-                    result.update(counts)
-                    result['writes']=counts['summary_cells']+counts['top_cells']
+                    save_stage(('dessert',),food,dessert,tops)
                 result['verified']=True
             finally:browser.close()
         if args.operation=='apply':

@@ -191,9 +191,11 @@ def fill_tops(editor,periods,observations):
     return len(expected),missing
 
 
-def apply(browser,periods,food,dessert,tops):
+def apply(browser,periods,food,dessert,tops,*,kinds=('food','dessert','tops')):
     result={'summary_cells':0,'top_cells':0,'extended_rows':0,'extended_top_blocks':0,'missing_top_observations':0,'preserved_summary_cells':0}
-    for kind in ('food','dessert','tops'):
+    if not kinds or len(set(kinds))!=len(kinds) or any(k not in ('food','dessert','tops') for k in kinds):
+        raise StructureError('Invalid weekly write stages')
+    for kind in kinds:
         editor=NativeSheet(browser,BOOK,SHEETS[kind][0])
         try:
             if kind=='tops':
