@@ -27,6 +27,16 @@ class FridayMeetingTests(unittest.TestCase):
     def setUp(self):
         self.p = Periods.for_day(dt.date(2026, 12, 3))
 
+    def test_missing_top_label_is_absent_and_zero_is_real(self):
+        from friday_meeting.sources import optional_top
+        from daily_metrics.core import StructureError
+        for raw in ('нет данных',' Нет данных ','—',''):
+            self.assertIsNone(optional_top(raw))
+        self.assertEqual(optional_top('0'),0)
+        self.assertEqual(optional_top('45%'),45)
+        for raw in ('ошибка','101','-1'):
+            with self.assertRaises(StructureError):optional_top(raw)
+
     def test_procurement_totals_follow_inserted_suppliers(self):
         from friday_meeting.sources import procurement_layout
         from daily_metrics.core import StructureError

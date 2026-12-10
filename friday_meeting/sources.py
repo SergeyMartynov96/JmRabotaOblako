@@ -33,6 +33,14 @@ def procurement_layout(rows,name):
     return header,start,food_end,dessert_start,dessert_end
 
 
+def optional_top(raw):
+    raw=raw.strip()
+    if raw.casefold() in ('','—','–','-','нет данных'):return None
+    n=number(raw.rstrip('%'))
+    if not 0<=n<=100:raise StructureError('Invalid source top percentage')
+    return n
+
+
 def fraction(raw):
     n = number(raw.rstrip('%'))
     return n / 100 if '%' in raw else n
@@ -136,11 +144,8 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
         for day in all_days:
             fields,reasons=daily_layout(rows,branch,day)
             for category in ('food','dessert','japan'):
-                raw=value(rows,*fields[category]).strip()
-                if raw and raw not in ('—','–','-'):
-                    n=number(raw.rstrip('%'))
-                    if not 0<=n<=100:raise StructureError('Invalid source top percentage')
-                    tops[name,day,category]=n
+                n=optional_top(value(rows,*fields[category]))
+                if n is not None:tops[name,day,category]=n
             if day not in previous:continue
             rec={k:number(value(rows,*fields[k])) for k in ('revenue','writeoff','invoices')}
             osa=value(rows,*fields['osa20'])
