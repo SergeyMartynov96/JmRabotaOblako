@@ -14,6 +14,25 @@ PROC = {'АВ12':(1,2,20,22,29), 'М42':(0,2,21,23,29),
         'Г34':(0,2,18,21,26), 'Х76':(2,2,18,19,24), 'К44':(2,2,20,None,None)}
 
 
+def procurement_layout(rows,name):
+    layout=PROC[name]
+    if name not in ('М42','АВ12'):return layout
+    header,start,_,_,_=layout
+    def unique(label):
+        found=[c for c,raw in enumerate(rows[header]) if raw.strip().casefold()==label]
+        if len(found)!=1:raise StructureError(name+': procurement category total missing or ambiguous')
+        return found[0]
+    food_end=unique('итого готовая еда')
+    dessert_end=unique('десерты · день')
+    dessert_start=food_end+2
+    if (food_end<=start or dessert_end<=dessert_start or
+        value(rows,header,food_end+1).strip() or
+        any(not value(rows,header,c).strip() for c in range(start,food_end)) or
+        any(not value(rows,header,c).strip() for c in range(dessert_start,dessert_end))):
+        raise StructureError(name+': procurement supplier boundaries changed')
+    return header,start,food_end,dessert_start,dessert_end
+
+
 def fraction(raw):
     n = number(raw.rstrip('%'))
     return n / 100 if '%' in raw else n
@@ -108,7 +127,7 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None):
         rows=read(branch.book,branch.revenue_gid)
         proc=read(branch.book,branch.procurement_gid)
         positions=procurement_rows(proc,all_days)
-        header,food_start,food_end,dessert_start,dessert_end=PROC[name]
+        header,food_start,food_end,dessert_start,dessert_end=procurement_layout(proc,name)
         # Do not silently trust old coordinates when supplier/category boundaries change.
         expected_total=food_end
         if not any(w in value(proc,header,expected_total).casefold() for w in ('сумма','итог')):

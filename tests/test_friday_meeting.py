@@ -27,6 +27,15 @@ class FridayMeetingTests(unittest.TestCase):
     def setUp(self):
         self.p = Periods.for_day(dt.date(2026, 12, 3))
 
+    def test_procurement_totals_follow_inserted_suppliers(self):
+        from friday_meeting.sources import procurement_layout
+        from daily_metrics.core import StructureError
+        row=['day','date']+['supplier']*20+['Итого готовая еда','']+['dessert supplier']*6+['Десерты · день','Десерты · неделя']
+        self.assertEqual(procurement_layout([row],'М42'),(0,2,22,24,30))
+        self.assertEqual(procurement_layout([[],row],'АВ12'),(1,2,22,24,30))
+        for changed in (row+['Итого готовая еда'],row[:23]+['unexpected']+row[24:]):
+            with self.assertRaises(StructureError):procurement_layout([changed],'М42')
+
     def test_completed_and_current_weeks(self):
         self.assertEqual(self.p.previous, dt.date(2026, 11, 23))
         self.assertEqual(self.p.following.isocalendar().week, 50)
