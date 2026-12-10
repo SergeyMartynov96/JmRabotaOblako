@@ -103,10 +103,19 @@ class NativeSheet(RevenueSheet):
         self.page.wait_for_timeout(1200)
     def append_week_columns(self,col):
         # Official Sheets/Chrome shortcut: Insert -> Columns -> right.
+        try:
+            blank=self.copy_matrix(0,col+10,1,10)
+        except StructureError:
+            blank=None  # The grid may end at the previous block.
+        if blank is not None:
+            if any(c.text or c.formula for c in blank[0]):
+                raise StructureError('TOP new columns are not empty')
+            return
         first=a1(0,col)[:-1];last=a1(0,col+9)[:-1]
         self.select(first+':'+last)
-        self.page.keyboard.press('Alt+i')
-        self.page.keyboard.press('c');self.page.keyboard.press('o')
+        self.page.keyboard.press('Alt+i');self.page.wait_for_timeout(300)
+        self.page.keyboard.press('c');self.page.wait_for_timeout(300)
+        self.page.keyboard.press('o')
         self.page.wait_for_timeout(1000)
         blank=self.copy_matrix(0,col+10,1,10)
         if any(c.text or c.formula for c in blank[0]):
