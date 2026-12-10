@@ -53,9 +53,14 @@ def date_native(book,gid,cell,day):
 
 
 def daily_layout(rows,branch,day):
-    choices=candidates(rows,XK[branch.name],day) if branch.name in XK else target_candidates(rows,day,branch.newest_first)
-    good=[(r,h) for r,h in choices if date_native(branch.book,branch.revenue_gid,a1(r,XK[branch.name].offset+1 if branch.name in XK else 0),day)]
-    if len(good)!=1:raise StructureError(branch.name+': full-year source date missing or ambiguous')
+    for attempt in range(2):
+        choices=candidates(rows,XK[branch.name],day) if branch.name in XK else target_candidates(rows,day,branch.newest_first)
+        good=[(r,h) for r,h in choices if date_native(branch.book,branch.revenue_gid,a1(r,XK[branch.name].offset+1 if branch.name in XK else 0),day)]
+        if len(good)==1:break
+        if attempt:raise StructureError(branch.name+': full-year source date missing or ambiguous')
+        # CSV and native dates can briefly refer to different revisions during row insertion.
+        rows[:]=csv_sheet(branch.book,branch.revenue_gid)
+        print(branch.name+': refreshing source snapshot after date revision mismatch',flush=True)
     r,h=good[0]
     if branch.name in XK:
         fields,reasons,_=targets(rows,XK[branch.name],r,h,day)
