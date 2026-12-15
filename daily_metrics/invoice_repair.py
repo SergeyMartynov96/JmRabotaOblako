@@ -15,7 +15,7 @@ from friday_meeting.native import NativeSheet
 def main():
     if os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch':
         raise StructureError('Invoice correction requires manual Actions dispatch')
-    parser=argparse.ArgumentParser();parser.add_argument('--scope',choices=('old3','xk'),default='old3');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--scope',choices=('old3','xk','xk-reconcile'),default='old3');args=parser.parse_args()
     from xk_metrics.config import STORES
     from xk_metrics.layout import candidates,targets
     branches=BRANCHES if args.scope=='old3' else [s.branch for s in STORES.values()]
