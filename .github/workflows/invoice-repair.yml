@@ -1,8 +1,17 @@
 name: LifeMart manual invoice correction
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [old3, xk]
+        default: old3
+      resend_reports:
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: write
 concurrency:
   group: lifemart-production
   cancel-in-progress: false
@@ -19,4 +28,11 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install -r requirements-test.txt
       - run: python3 -m unittest discover -s tests -q
-      - run: xvfb-run -a python3 -m daily_metrics.invoice_repair
+      - run: xvfb-run -a python3 -m daily_metrics.invoice_repair --scope "$SCOPE"
+        env:
+          SCOPE: ${{ inputs.scope || 'old3' }}
+      - name: Send explicitly requested XK reports after successful fill
+        if: success() && inputs.scope == 'xk' && inputs.resend_reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run xk-telegram-reports.yml --ref main -f operation=deliver -f branch=all -f retry_branch=all
