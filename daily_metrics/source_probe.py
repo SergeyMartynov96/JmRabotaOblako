@@ -114,7 +114,7 @@ def verify_base(client,branches,day,kinds=None):
 def main():
     from playwright.sync_api import sync_playwright
     parser=argparse.ArgumentParser()
-    parser.add_argument('--source',choices=('bi','invoices','cells','reasons','base','writeoff'),default='bi')
+    parser.add_argument('--source',choices=('bi','invoices','cells','reasons','base','writeoff','contractors'),default='bi')
     parser.add_argument('--branch',choices=['all']+[b.name for b in BRANCHES],default='all')
     args=parser.parse_args();branches=[b for b in BRANCHES if args.branch in ('all',b.name)]
     day=reporting_day();client=SUReports();failures=[];verified=0
@@ -122,6 +122,25 @@ def main():
         verify_base(client,branches,day,('writeoff',) if args.source=='writeoff' else None);return
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
+        if args.source=='contractors':
+            from telegram_reports.session import report_bi
+            from .io import SU
+            from .core import StructureError
+            bi=report_bi(browser,client)
+            try:
+                bi.authenticate()
+                path='/turnover/waybill/contractorAutocomplete'
+                response=bi.context.request.get(SU+path+'?'+urllib.parse.urlencode({'term':'Абзалов'}),timeout=60000)
+                parsed=urllib.parse.urlsplit(response.url)
+                if response.status!=200 or (parsed.scheme,parsed.netloc,parsed.path)!=('https','su.lifemart.ru',path):
+                    raise StructureError('Contractor lookup left approved read endpoint')
+                payload=response.json()
+                if not isinstance(payload,list):raise StructureError('Contractor lookup schema changed')
+                matches=[item for item in payload if isinstance(item,dict) and 'абзалов' in str(item).casefold()]
+                print(json.dumps({'contractor_matches':[{k:item[k] for k in ('id','label','value') if k in item} for item in matches]},ensure_ascii=False),flush=True)
+                if len(matches)!=1:raise StructureError('Contractor lookup not unique')
+            finally:bi.close();browser.close()
+            return
         if args.source=='cells':
             from .io import RevenueSheet,native_cell
             from .core import a1
