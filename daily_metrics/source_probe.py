@@ -136,7 +136,7 @@ def main():
                     raise StructureError('Contractor lookup left approved read endpoint')
                 payload=response.json()
                 if not isinstance(payload,list):raise StructureError('Contractor lookup schema changed')
-                matches=[item for item in payload if isinstance(item,dict) and 'абзалов' in str(item).casefold()]
+                matches=[item for item in payload if isinstance(item,dict) and str(item.get('value','')).strip()=='ИП Абзалов Дамир Ильдарович']
                 print(json.dumps({'contractor_matches':[{k:item[k] for k in ('id','label','value') if k in item} for item in matches]},ensure_ascii=False),flush=True)
                 if len(matches)!=1:raise StructureError('Contractor lookup not unique')
             finally:bi.close();browser.close()
