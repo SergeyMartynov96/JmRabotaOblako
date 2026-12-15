@@ -5,6 +5,17 @@ from xk_reports.run import caption,collect
 from xk_reports.sheets import export_bounds
 
 class Reports(unittest.TestCase):
+    def test_explicit_repeat_only_overrides_selected_store_receipts(self):
+        from xk_reports.run import repeat_selection
+        from xk_metrics.config import STORES
+        from daily_metrics.core import StructureError
+        stores=list(STORES.values());attempted={s.branch.department for s in stores}
+        self.assertEqual(repeat_selection(stores,attempted,'none','deliver','workflow_dispatch'),[])
+        self.assertEqual([s.branch.name for s in repeat_selection(stores,attempted,'К44','deliver','workflow_dispatch')],['К44'])
+        self.assertEqual(repeat_selection(stores,attempted,'all','deliver','workflow_dispatch'),stores)
+        for operation,event in (('preview','workflow_dispatch'),('deliver','schedule')):
+            with self.assertRaises(StructureError):repeat_selection(stores,attempted,'all',operation,event)
+
     def test_private_caption(self):
         for name,store in STORES.items():
             self.assertEqual(caption(store.branch),name.lower()+'\nобщая таблица\nсписания по десертам\nсписания по позициям\nув по позициям')

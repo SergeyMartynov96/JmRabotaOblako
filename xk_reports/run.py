@@ -64,9 +64,19 @@ def assemble(browser,bi,store,day,folder,panels):
     return store.branch,images,caption(store.branch)
 
 
+def repeat_selection(stores,attempted,repeat,operation,event):
+    if repeat not in ('none','all','Х76','К44'):
+        raise StructureError('Unknown repeat branch')
+    if repeat!='none' and (operation!='deliver' or event!='workflow_dispatch'):
+        raise StructureError('Delivery override requires an explicit manual dispatch')
+    return [s for s in stores if s.branch.department not in attempted or repeat in ('all',s.branch.name)]
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--operation',choices=['preview','deliver'],default='preview')
     parser.add_argument('--branch',choices=['all','Х76','К44'],default='all');args=parser.parse_args()
+    repeat=os.getenv('REPORT_RETRY_BRANCH','none')
+    repeat_selection([],set(),repeat,args.operation,os.getenv('GITHUB_EVENT_NAME'))
     if os.getenv('GITHUB_ACTIONS')!='true':raise StructureError('Use GitHub Actions')
     repo=os.environ['GITHUB_REPOSITORY'];ident=os.environ['GITHUB_RUN_ID']
     request=urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/runs/{ident}',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
@@ -79,7 +89,7 @@ def main():
     if args.operation=='deliver':
         bot=BotClient(os.environ.get('TELEGRAM_BOT_TOKEN',''));me=bot.identity()
         recipient=decrypt_recipient(bot._token,me['id'],json.loads(BINDING.read_text()))
-        attempted=prior_attempts(day);stores=[s for s in stores if s.branch.department not in attempted]
+        attempted=prior_attempts(day);stores=repeat_selection(stores,attempted,repeat,args.operation,os.getenv('GITHUB_EVENT_NAME'))
         if not stores:print('{"delivery_skipped":"prior_attempt_receipt"}');return
     # Read the actual native store cells before spending time in BI.
     for store in stores:preflight(store,day)
