@@ -225,6 +225,8 @@ class BIReports:
         with page.expect_navigation(wait_until='commit',timeout=remaining()) as navigation:
             form.locator('button[type="submit"], input[type="submit"]').first.click(timeout=remaining())
         response=navigation.value
+        if response is not None and response.status in (429,500,502,503,504):
+            raise ConnectionError('Temporary SU sign-in HTTP '+str(response.status))
         if response is None or response.status!=200:
             raise StructureError('SU sign-in response HTTP '+str(response.status if response else 0))
         location=urllib.parse.urlsplit(page.url)

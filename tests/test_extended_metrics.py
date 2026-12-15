@@ -244,6 +244,16 @@ class StableAnchors(unittest.TestCase):
         with self.assertRaisesRegex(StructureError,'G3132'):sheet.check_anchors()
 
 class LoginErrors(unittest.TestCase):
+    def test_submit_server_errors_are_retryable_but_denial_is_not(self):
+        from unittest.mock import MagicMock,Mock,patch
+        from daily_metrics.extended_io import BIReports
+        for status,error in ((500,ConnectionError),(503,ConnectionError),(429,ConnectionError),(403,StructureError)):
+            with self.subTest(status=status):
+                reader=BIReports(Mock(),Mock());reader._load_su_login_form=Mock()
+                page=MagicMock();page.expect_navigation.return_value.__enter__.return_value.value=Mock(status=status)
+                with patch.dict('os.environ',{'LIFEMART_LOGIN':'test-user','LIFEMART_PASSWORD':'test-pass'}):
+                    with self.assertRaises(error):reader._browser_login(page)
+
     def test_http_error_is_detected_without_waiting_for_absent_form(self):
         from unittest.mock import Mock,patch
         from daily_metrics.extended_io import BIReports
