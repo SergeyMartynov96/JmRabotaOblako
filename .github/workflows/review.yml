@@ -1,0 +1,36 @@
+name: Read-only review
+on:
+  workflow_dispatch:
+    inputs:
+      dates:
+        type: string
+        required: true
+      public_key:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIFEMART_LOGIN: ${{ secrets.LIFEMART_LOGIN }}
+      LIFEMART_PASSWORD: ${{ secrets.LIFEMART_PASSWORD }}
+      REVIEW_DATES: ${{ inputs.dates }}
+      REVIEW_PUBLIC_KEY: ${{ inputs.public_key }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r requirements-test.txt
+      - run: |
+          if ! command -v google-chrome >/dev/null; then
+            python3 -m playwright install --with-deps chromium
+          fi
+      - run: python3 scripts/review_readonly.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-review
+          path: review.enc.json
+          retention-days: 1
