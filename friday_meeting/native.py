@@ -141,8 +141,8 @@ class NativeSheet(RevenueSheet):
             if not bad:return rows
             self.page.wait_for_timeout(1000)
         raise StructureError('Persisted weekly values differ at '+','.join(bad[:5]))
-    def put_number(self,r,c,amount,*,percent=False):
-        if self.stable_formula(a1(r,c)):return False
+    def put_number(self,r,c,amount,*,percent=False,replace=False):
+        if not replace and self.stable_formula(a1(r,c)):return False
         text=format(amount,'f').replace('.',',')+('%' if percent else '')
         # Native paste retains destination formatting; explicit % works for both
         # old integer-percentage and native-percent source styles.

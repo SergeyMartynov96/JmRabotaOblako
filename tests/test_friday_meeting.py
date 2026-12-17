@@ -152,7 +152,7 @@ class FridayMeetingTests(unittest.TestCase):
         data = {s: dict(procurement=35000, writeoff=4, revenue=80000,
                         current_procurement=34000) for s in STORES}
         changes, _ = summary_plan(fixture(True), 'dessert', self.p, data, True)
-        self.assertEqual(sum(c.reason == 'current_week_procurement' for c in changes), 5)
+        self.assertEqual(sum(c.reason == 'current_week_procurement' for c in changes), 4)
         self.assertEqual(sum(c.reason == 'refresh_complete_previous_week' for c in changes), 15)
 
 
@@ -292,3 +292,32 @@ class PreserveCompletedWeeklyCells(unittest.TestCase):
         editor.select('C5')
         self.assertEqual(box.fill.call_count,1)
         self.assertEqual(box.input_value.call_count,6)
+
+
+class DessertRefreshTests(unittest.TestCase):
+    def test_existing_dessert_facts_refresh_for_all_stores(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.writer import fill_summary
+        rows=fixture(True)
+        for _,(h,c) in blocks(rows).items():
+            rows[4][c+4]='тек 5,78';rows[4][c+6]='123';rows[5][c+2]='77'
+        editor=MagicMock();editor.refresh.return_value=rows
+        editor.stable_formula.return_value='48';editor.put_number.return_value=True
+        data={s:dict(writeoff=Decimal('2.34'),revenue=80000,current_procurement=34000) for s in STORES}
+        self.assertEqual(fill_summary(editor,'dessert',Periods.for_day(dt.date(2026,12,3)),data),14)
+        calls=editor.put_number.call_args_list
+        self.assertTrue(all(call.kwargs.get('replace') is True for call in calls))
+        self.assertEqual(sum(call.args[0]==4 for call in calls),10)
+        expected=editor.await_cells.call_args.args[0]
+        self.assertNotIn((5,32),expected)  # K44 procurement remains excluded.
+        self.assertTrue(all(c%10 in (2,4,6) for r,c in expected))
+
+    def test_native_replace_is_explicit_and_retains_formatting(self):
+        from unittest.mock import MagicMock
+        from friday_meeting.native import NativeSheet
+        editor=NativeSheet.__new__(NativeSheet)
+        editor.stable_formula=MagicMock(return_value='тек 5,78')
+        editor.paste_text=MagicMock()
+        self.assertTrue(editor.put_number(1,1,Decimal('2.34'),replace=True))
+        editor.paste_text.assert_called_once_with('B2','2,34')
+        editor.stable_formula.assert_not_called()

@@ -100,22 +100,20 @@ def fill_summary(editor,kind,periods,metrics,audit=None):
             cell=a1(prior,c+offset)
             # CSV catches completed cells without moving the editor selection.
             # The native formula read also protects formulas evaluating to empty.
-            if value(rows,prior,c+offset).strip() or editor.stable_formula(cell):
+            if not dessert and (value(rows,prior,c+offset).strip() or editor.stable_formula(cell)):
                 if audit is not None:audit['preserved_summary_cells']+=1
                 continue
             n=data[key]
             percent=not dessert and key in ('writeoff','sg','osa')
-            if not editor.put_number(prior,c+offset,n*100 if percent else n,percent=percent):
+            options={'replace':True} if dessert else {}
+            if not editor.put_number(prior,c+offset,n*100 if percent else n,percent=percent,**options):
                 if audit is not None:audit['preserved_summary_cells']+=1
                 continue
             # CSV expected uses display percentage points.
             expected[prior,c+offset]=n*100 if percent else n;count+=1
         if dessert and name!='К44':
             n=data['current_procurement']
-            if value(rows,current,c+2).strip() or editor.stable_formula(a1(current,c+2)):
-                if audit is not None:audit['preserved_summary_cells']+=1
-                continue
-            if editor.put_number(current,c+2,n):expected[current,c+2]=n;count+=1
+            if editor.put_number(current,c+2,n,replace=True):expected[current,c+2]=n;count+=1
             elif audit is not None:audit['preserved_summary_cells']+=1
     editor.await_cells(expected)
     return count
