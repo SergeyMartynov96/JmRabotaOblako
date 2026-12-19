@@ -132,8 +132,9 @@ TOP_FIELDS=('food','dessert','japan')
 
 
 def approved_missing_tops(store,day):
-    # Owner approved only these reporting dates after missing evening checks.
-    return store.branch.name=='К44' and day.isoformat() in ('2026-12-06','2026-12-07','2026-12-17')
+    # Owner allows missing evening observations for K44 on every date.
+    # Structure/date/time validation still runs before this absence policy.
+    return store.branch.name=='К44'
 
 
 def read_tops(store,day):
