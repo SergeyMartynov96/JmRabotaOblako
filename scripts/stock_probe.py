@@ -22,11 +22,15 @@ class Form(HTMLParser):
 
 def main():
  c=ReportSUReports();c.ensure_authenticated();root=c.request('/');p=Form();p.feed(root)
+ turnover=[url for url,title in p.links if title.strip()=='Товарооборот']
+ if len(turnover)!=1:raise ValueError('Turnover navigation missing')
+ with c.opener.open(urllib.parse.urljoin(SU,turnover[0]),timeout=60) as response:menu=response.read().decode()
+ p=Form();p.feed(menu)
  links=[(url,title.strip()) for url,title in p.links if re.search('движ|остат|stock|movement',url+' '+title,re.I)]
- print(json.dumps({'report_links':links,'menu_links':p.links,'frames':[x for x in p.controls if x[0] in ('iframe','frame')]},ensure_ascii=False),flush=True)
+ print(json.dumps({'report_links':links},ensure_ascii=False),flush=True)
  for href,title in links[:8]:
   url=urllib.parse.urljoin(SU,href);u=urllib.parse.urlsplit(url)
-  if u.netloc!=urllib.parse.urlsplit(SU).netloc or not re.search('report|index',u.path,re.I):continue
+  if u.netloc!=urllib.parse.urlsplit(SU).netloc :continue
   with c.opener.open(url,timeout=60) as r:
    if urllib.parse.urlsplit(r.url).netloc!=u.netloc:raise ValueError('Unexpected redirect')
    html=r.read().decode()
