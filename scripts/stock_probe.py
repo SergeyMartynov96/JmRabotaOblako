@@ -40,6 +40,28 @@ def main():
    html=r.read().decode()
   form=Form();form.feed(html)
   print(json.dumps({'report':title,'path':u.path,'controls':form.controls,'labels':form.labels,'widget_config':[line.strip()[:3000] for line in html.splitlines() if any(x in line for x in ('nomenclature_id','menu_product_id','search_department_ids','export','Export','url:','url :','source:'))][:50]},ensure_ascii=False),flush=True)
+  # Follow only autocomplete URLs present in this exact report document.
+  paths=sorted(set(re.findall(r'''["'](/[^"'<>\s]+)["']''',html)))
+  lookup=[path for path in paths if 'autocomplete' in path.lower() and any(k in path.lower() for k in ('nomenclature','product'))]
+  print(json.dumps({'lookup_paths':lookup},ensure_ascii=False),flush=True)
+  if len(lookup)!=1:continue
+  with c.opener.open(SU+lookup[0]+('&' if '?' in lookup[0] else '?')+urllib.parse.urlencode({'term':'сыр'}),timeout=60) as response:items=json.loads(response.read())
+  if not isinstance(items,list):raise ValueError('Autocomplete schema changed')
+  chosen=[item for item in items if isinstance(item,dict) and str(item.get('id','')).isdigit()][:3]
+  if len(chosen)!=3:raise ValueError('Three products not found')
+  import datetime as dt,os,tempfile
+  from zoneinfo import ZoneInfo
+  from telegram_reports.security import seal_images
+  day=dt.datetime.now(ZoneInfo('Asia/Yekaterinburg')).date().strftime('%d.%m.%Y')
+  query={'MovementProducts[dateFrom]':day,'MovementProducts[dateTo]':day,'MovementProducts[type]':'3','MovementProducts[search_department_ids][]':['153'],'MovementProducts[nomenclature_id][]':[str(item['id']) for item in chosen]}
+  with c.opener.open(SU+u.path+'?'+urllib.parse.urlencode(query,doseq=True),timeout=180) as response:result=response.read().decode()
+  from cloud_readonly_test import Document
+  doc=Document();doc.feed(result)
+  data={'date':day,'department':153,'products':chosen,'rows':doc.rows,'export_paths':sorted(set(re.findall(r'''["']([^"'<>\s]*(?:export|Export)[^"'<>\s]*)["']''',result)))}
+  with tempfile.TemporaryDirectory() as temp:
+   Path(temp,'stock.json').write_text(json.dumps(data,ensure_ascii=False));seal_images(temp,os.environ['REVIEW_PUBLIC_KEY'],'stock.enc.json')
+  print(json.dumps({'selected_products':3,'report_rows':len(doc.rows),'writes':0}),flush=True)
+
 if __name__=='__main__':
  try:main()
  except Exception as e:print(json.dumps({'error_type':type(e).__name__}));raise SystemExit(1) from None
