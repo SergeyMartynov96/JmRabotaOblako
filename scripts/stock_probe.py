@@ -42,8 +42,10 @@ def main():
   print(json.dumps({'report':title,'path':u.path,'controls':form.controls,'labels':form.labels,'widget_config':[line.strip()[:3000] for line in html.splitlines() if any(x in line for x in ('nomenclature_id','menu_product_id','search_department_ids','export','Export','url:','url :','source:'))][:50]},ensure_ascii=False),flush=True)
   # Follow only autocomplete URLs present in this exact report document.
   paths=sorted(set(re.findall(r'''["'](/[^"'<>\s]+)["']''',html.replace('\\/','/'))))
-  lookup=[path for path in paths if 'autocomplete' in path.lower() and any(k in path.lower() for k in ('nomenclature','product'))]
-  print(json.dumps({'lookup_paths':lookup,'product_paths':[p for p in paths if any(k in p.lower() for k in ('nomenclature','product'))],'source_config':re.findall(r'''["']source["']\s*:.{0,800}''',html)},ensure_ascii=False),flush=True)
+  source_literals=re.findall(r"['\"]source['\"]\s*:\s*['\"]([^'\"]+)['\"]",html)
+  decoded=[re.sub(r'\\x([0-9a-fA-F]{2})',lambda m:chr(int(m[1],16)),x).replace('\\/','/') for x in source_literals]
+  lookup=[x for x in decoded if urllib.parse.urlsplit(x).path=='/turnover/movementProducts/nomAC']
+  print(json.dumps({'nomenclature_lookup_found':len(lookup)==1}),flush=True)
   if len(lookup)!=1:continue
   with c.opener.open(SU+lookup[0]+('&' if '?' in lookup[0] else '?')+urllib.parse.urlencode({'term':'сыр'}),timeout=60) as response:items=json.loads(response.read())
   if not isinstance(items,list):raise ValueError('Autocomplete schema changed')
