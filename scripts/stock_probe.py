@@ -39,7 +39,7 @@ def main():
    if urllib.parse.urlsplit(r.url).netloc!=u.netloc:raise ValueError('Unexpected redirect')
    html=r.read().decode()
   form=Form();form.feed(html)
-  print(json.dumps({'report':title,'path':u.path,'controls':form.controls,'labels':form.labels,'widget_config':[line.strip()[:3000] for line in html.splitlines() if any(x in line for x in ('nomenclature_id','menu_product_id','search_department_ids','export','Export'))][:35]},ensure_ascii=False),flush=True)
+  print(json.dumps({'report':title,'path':u.path,'controls':form.controls,'labels':form.labels,'widget_config':[line.strip()[:3000] for line in html.splitlines() if any(x in line for x in ('nomenclature_id','menu_product_id','search_department_ids','export','Export','url:','url :','source:'))][:50]},ensure_ascii=False),flush=True)
 if __name__=='__main__':
  try:main()
  except Exception as e:print(json.dumps({'error_type':type(e).__name__}));raise SystemExit(1) from None
