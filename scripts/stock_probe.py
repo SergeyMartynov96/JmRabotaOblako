@@ -10,6 +10,7 @@ class Form(HTMLParser):
  def handle_starttag(self,tag,attrs):
   a=dict(attrs)
   if tag=='a':self.anchor=[a.get('href',''),'']
+  if tag in ('iframe','frame'):self.controls.append([tag,{'src':a.get('src','')}])
   if tag in ('input','select','form','option','button','label'):
    safe={k:v for k,v in a.items() if k in ('name','id','type','action','method','multiple','for','placeholder')}
    if tag=='option':safe['value']=a.get('value','')
@@ -22,7 +23,7 @@ class Form(HTMLParser):
 def main():
  c=ReportSUReports();c.ensure_authenticated();root=c.request('/');p=Form();p.feed(root)
  links=[(url,title.strip()) for url,title in p.links if re.search('движ|остат|stock|movement',url+' '+title,re.I)]
- print(json.dumps({'report_links':links},ensure_ascii=False),flush=True)
+ print(json.dumps({'report_links':links,'menu_links':p.links,'frames':[x for x in p.controls if x[0] in ('iframe','frame')]},ensure_ascii=False),flush=True)
  for href,title in links[:8]:
   url=urllib.parse.urljoin(SU,href);u=urllib.parse.urlsplit(url)
   if u.netloc!=urllib.parse.urlsplit(SU).netloc or not re.search('report|index',u.path,re.I):continue
