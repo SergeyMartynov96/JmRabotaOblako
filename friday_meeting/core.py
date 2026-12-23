@@ -79,11 +79,19 @@ def blocks(rows):
     return found
 
 
+def following_week_matches(raw, periods):
+    """Keep the user's prepared year-end week 1 after week 52."""
+    label=str(raw).strip()
+    return (label==str(periods.following.isocalendar().week) or
+            (periods.current.isocalendar().week==52 and
+             periods.following.isocalendar().week==53 and label=='1'))
+
+
 def next_row_plan(rows, sheet, store, header, col, periods, dessert=False):
     current_week = periods.current.isocalendar().week
     following_week = periods.following.isocalendar().week
     r = weekly_row(rows, header, col, current_week)
-    if value(rows, r + 1, col).strip() == str(following_week):
+    if following_week_matches(value(rows, r + 1, col), periods):
         return [], []
     width = 9 if dessert else 13
     if any(value(rows, r + 1, c).strip() for c in range(col, col + width)):

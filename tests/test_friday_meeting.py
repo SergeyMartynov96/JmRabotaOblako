@@ -321,3 +321,19 @@ class DessertRefreshTests(unittest.TestCase):
         self.assertTrue(editor.put_number(1,1,Decimal('2.34'),replace=True))
         editor.paste_text.assert_called_once_with('B2','2,34')
         editor.stable_formula.assert_not_called()
+
+
+class PreparedYearEndWeek(unittest.TestCase):
+    def test_prepared_week_one_preserved_after_week_52(self):
+        from friday_meeting.writer import active_rows,extend_summary
+        from unittest.mock import MagicMock
+        rows=fixture()
+        for _,(h,c) in blocks(rows).items():
+            rows[4][c]='51';rows[5][c]='52';rows[6][c]='1'
+        periods=Periods.for_day(dt.date(2026,12,23))
+        self.assertEqual(active_rows(rows,0,0,periods),(4,5))
+        editor=MagicMock();editor.refresh.return_value=rows
+        self.assertEqual(extend_summary(editor,'food',periods),0)
+        editor.paste_text.assert_not_called();editor.copy_to.assert_not_called()
+        rows[6][0]='2'
+        with self.assertRaises(StructureError):active_rows(rows,0,0,periods)

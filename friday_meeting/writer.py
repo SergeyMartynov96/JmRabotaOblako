@@ -3,7 +3,7 @@ import datetime as dt
 import re
 from decimal import Decimal
 from daily_metrics.core import StructureError,a1,number,value
-from .core import STORES,blocks,weekly_row,store_name
+from .core import STORES,blocks,weekly_row,store_name,following_week_matches
 from .native import NativeSheet,literal
 
 BOOK='1oUojcIXk2GbQfAR20nYpEk6YNx8_Z7999UfZnx7ApPg'
@@ -27,7 +27,7 @@ def active_rows(rows,h,c,periods):
     tail=numeric[-1] if numeric else -1
     if previous>=current or current not in (tail,tail-1):
         raise StructureError('Weekly row is historical/ambiguous; extend current year first')
-    if tail!=current and value(rows,tail,c).strip()!=str(periods.following.isocalendar().week):
+    if tail!=current and not following_week_matches(value(rows,tail,c),periods):
         raise StructureError('Unexpected week after current week')
     return previous,current
 
@@ -48,7 +48,7 @@ def extend_summary(editor,kind,periods):
         _,current=active_rows(rows,h,c,periods)
         target=current+1
         following=str(periods.following.isocalendar().week)
-        if value(rows,target,c).strip()==following:
+        if following_week_matches(value(rows,target,c),periods):
             # A user-prepared following week is already present. Preserve it.
             continue
         if any(value(rows,target,x).strip() for x in range(c,c+width)):
