@@ -241,3 +241,18 @@ class SeparateStoreMetrics(unittest.TestCase):
             self.assertIn("inputs.cycle_id",workflow)
             self.assertIn(f'python3 -m xk_metrics.{slug}',workflow)
             self.assertLess(workflow.index('pip install'),workflow.index('unittest discover'))
+
+
+class ApprovedX76MissingDate(unittest.TestCase):
+    def test_only_approved_day_can_skip_missing_date_and_keeps_real_zero(self):
+        rows=[['']*4 for _ in range(70)]
+        rows[1][1]='22.12';rows[2][2]='19:00'
+        for r in range(3,33):rows[r][0]='product'
+        rows[3][2]='0';rows[33][2]='0'
+        with patch('xk_metrics.sources.csv_sheet',return_value=rows):
+            self.assertEqual(read_tops(STORES['Х76'],dt.date(2026,12,22)),['0','—','—'])
+            with self.assertRaisesRegex(StructureError,'date missing or ambiguous'):
+                read_tops(STORES['Х76'],dt.date(2026,12,23))
+            rows[1][3]='22.12'
+            with self.assertRaisesRegex(StructureError,'date missing or ambiguous'):
+                read_tops(STORES['Х76'],dt.date(2026,12,22))
