@@ -17,7 +17,9 @@ def main():
   browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
   context=browser.new_context()
   try:
-   client=ro.ReadOnlySU(context);client.login()
+   from telegram_reports.session import report_bi,ReportSUReports
+   transport=ReportSUReports();bi=report_bi(browser,transport);bi.authenticate()
+   client=ro.ReadOnlySU(bi.context);client.opener=transport.opener;client.browser_transport=True
    for name,dep,book,gid in ro.BRANCHES:
     if name not in ('М42','Г34'):continue
     headers,rows=ro.spreadsheet(book,gid)
