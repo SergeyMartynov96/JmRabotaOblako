@@ -135,7 +135,7 @@ def approved_missing_tops(store,day):
     # Owner allows missing evening observations for K44 on every date.
     # Structure/date/time validation still runs before this absence policy.
     return (store.branch.name=='К44' or
-            (store.branch.name=='Х76' and day.isoformat()=='2026-12-22'))
+            (store.branch.name=='Х76' and day.isoformat() in ('2026-12-22','2026-12-26')))
 
 
 def read_tops(store,day):
@@ -151,7 +151,11 @@ def read_tops(store,day):
         c=cols[0]+1
         expected_time='19:00' if store.branch.name=='Х76' else '18:00'
         if value(rows,header+1,c)!=expected_time:raise StructureError('Tops evening time changed')
-        if not all(value(rows,r,0) for r in range(start,end)):raise StructureError('Tops product block changed')
+        if not all(value(rows,r,0) for r in range(start,end)):
+            if store.branch.name=='Х76' and day.isoformat()=='2026-12-26':
+                output.append(DASH)
+                continue
+            raise StructureError('Tops product block changed')
         entries=[value(rows,r,c) for r in range(start,end)]
         if not any(entries):
             if approved_missing_tops(store,day):

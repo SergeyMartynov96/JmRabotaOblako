@@ -256,3 +256,18 @@ class ApprovedX76MissingDate(unittest.TestCase):
             rows[1][3]='22.12'
             with self.assertRaisesRegex(StructureError,'date missing or ambiguous'):
                 read_tops(STORES['Х76'],dt.date(2026,12,22))
+
+
+class ApprovedX76MissingProduct(unittest.TestCase):
+    def test_incomplete_food_top_does_not_discard_available_categories(self):
+        rows=[['']*4 for _ in range(70)]
+        for h,start,end in ((1,3,33),(38,40,50),(54,56,66)):
+            rows[h][1]='26.12';rows[h+1][2]='19:00'
+            for r in range(start,end):rows[r][0]='product'
+            rows[start][2]='0';rows[end][2]='0'
+        rows[32][0]=''
+        with patch('xk_metrics.sources.csv_sheet',return_value=rows):
+            self.assertEqual(read_tops(STORES['Х76'],dt.date(2026,12,26)),['—','0','0'])
+            rows[40][2]='bad'
+            with self.assertRaisesRegex(StructureError,'Invalid tops marks'):
+                read_tops(STORES['Х76'],dt.date(2026,12,26))
