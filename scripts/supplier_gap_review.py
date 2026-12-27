@@ -33,6 +33,12 @@ def main():
      doc=card(client,x['id'],title,x['supplier']);arrival=doc.field('Дата привоза заявки')
      targets[col,arrival]=x['supplier'];created.append(dict(x,arrival=arrival))
     groups=[];cache={}
+    if name=='Г34':
+     for arrival in sorted({arrival for col,arrival in targets}):
+      cache[arrival]=report(client,dep,title,arrival,arrival=True)
+      for x in cache[arrival]:
+       col=ro.supplier_column(x['supplier'],headers)
+       if active(x) and col is not None:targets[col,arrival]=x['supplier']
     for (col,arrival),supplier in targets.items():
      if arrival not in cache:cache[arrival]=report(client,dep,title,arrival,arrival=True)
      matched=[x for x in cache[arrival] if active(x) and ro.supplier_column(x['supplier'],headers)==col]
