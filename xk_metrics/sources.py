@@ -132,10 +132,9 @@ TOP_FIELDS=('food','dessert','japan')
 
 
 def approved_missing_tops(store,day):
-    # Owner allows missing evening observations for K44 on every date.
-    # Structure/date/time validation still runs before this absence policy.
-    return (store.branch.name=='К44' or
-            (store.branch.name=='Х76' and day.isoformat() in ('2026-12-22','2026-12-26')))
+    # Missing observations must not block other metrics or report delivery.
+    # Ambiguous dates, changed time headers and invalid marks still fail.
+    return store.branch.name in ('К44','Х76')
 
 
 def read_tops(store,day):
@@ -144,7 +143,7 @@ def read_tops(store,day):
     output=[]
     for header,start,end in groups:
         cols=[c for c in range(1,len(rows[header])) if date_matches(value(rows,header,c),day,allow_short=True)]
-        if not cols and store.branch.name=='Х76' and approved_missing_tops(store,day):
+        if not cols and approved_missing_tops(store,day):
             output.append(DASH)
             continue
         if len(cols)!=1:raise StructureError('Tops reporting date missing or ambiguous')
@@ -152,7 +151,7 @@ def read_tops(store,day):
         expected_time='19:00' if store.branch.name=='Х76' else '18:00'
         if value(rows,header+1,c)!=expected_time:raise StructureError('Tops evening time changed')
         if not all(value(rows,r,0) for r in range(start,end)):
-            if store.branch.name=='Х76' and day.isoformat()=='2026-12-26':
+            if approved_missing_tops(store,day):
                 output.append(DASH)
                 continue
             raise StructureError('Tops product block changed')

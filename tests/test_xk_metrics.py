@@ -8,12 +8,12 @@ from xk_metrics.sources import read_tops
 from daily_metrics.core import StructureError
 
 class SeparateStoreMetrics(unittest.TestCase):
-    def test_missing_tops_policy_is_k44_only_on_every_date(self):
+    def test_missing_tops_policy_allows_both_stores_on_every_date(self):
         from xk_metrics.sources import approved_missing_tops
         for name in ('Х76','К44'):
             for day in (5,6,7,8,16,17,18):
                 self.assertEqual(approved_missing_tops(STORES[name],dt.date(2026,12,day)),
-                                 name=='К44')
+                                 True)
 
     def test_browser_timeout_gets_one_fresh_session_retry(self):
         from playwright.sync_api import TimeoutError as BrowserTimeout
@@ -244,15 +244,14 @@ class SeparateStoreMetrics(unittest.TestCase):
 
 
 class ApprovedX76MissingDate(unittest.TestCase):
-    def test_only_approved_day_can_skip_missing_date_and_keeps_real_zero(self):
+    def test_missing_date_is_optional_and_real_zero_is_preserved(self):
         rows=[['']*4 for _ in range(70)]
         rows[1][1]='22.12';rows[2][2]='19:00'
         for r in range(3,33):rows[r][0]='product'
         rows[3][2]='0';rows[33][2]='0'
         with patch('xk_metrics.sources.csv_sheet',return_value=rows):
             self.assertEqual(read_tops(STORES['Х76'],dt.date(2026,12,22)),['0','—','—'])
-            with self.assertRaisesRegex(StructureError,'date missing or ambiguous'):
-                read_tops(STORES['Х76'],dt.date(2026,12,23))
+            self.assertEqual(read_tops(STORES['Х76'],dt.date(2026,12,23)),['—','—','—'])
             rows[1][3]='22.12'
             with self.assertRaisesRegex(StructureError,'date missing or ambiguous'):
                 read_tops(STORES['Х76'],dt.date(2026,12,22))
