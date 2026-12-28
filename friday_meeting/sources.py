@@ -26,7 +26,7 @@ def procurement_layout(rows,name):
     dessert_end=unique('десерты · день')
     dessert_start=food_end+2
     if (food_end<=start or dessert_end<=dessert_start or
-        value(rows,header,food_end+1).strip() or
+        value(rows,header,food_end+1).strip().casefold() not in ('','план закупа, ₽') or
         any(not value(rows,header,c).strip() for c in range(start,food_end)) or
         any(not value(rows,header,c).strip() for c in range(dessert_start,dessert_end))):
         raise StructureError(name+': procurement supplier boundaries changed')

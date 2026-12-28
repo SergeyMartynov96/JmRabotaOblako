@@ -81,6 +81,12 @@ class FridayMeetingTests(unittest.TestCase):
         for changed in (row+['Итого готовая еда'],row[:23]+['unexpected']+row[24:]):
             with self.assertRaises(StructureError):procurement_layout([changed],'М42')
 
+    def test_named_procurement_plan_separator_is_not_a_supplier(self):
+        from friday_meeting.sources import procurement_layout
+        row=['day','date']+['supplier']*18+['Итого готовая еда','План закупа, ₽']+['dessert supplier']*6+['Десерты · день']
+        self.assertEqual(procurement_layout([row],'М42'),(0,2,20,22,28))
+        self.assertEqual(procurement_layout([[],row],'АВ12'),(1,2,20,22,28))
+
     def test_completed_and_current_weeks(self):
         self.assertEqual(self.p.previous, dt.date(2026, 11, 23))
         self.assertEqual(self.p.following.isocalendar().week, 50)
