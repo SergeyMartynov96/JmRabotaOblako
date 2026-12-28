@@ -3,7 +3,7 @@ import datetime as dt
 import re
 from decimal import Decimal
 from daily_metrics.core import StructureError,a1,number,value
-from .core import STORES,blocks,weekly_row,store_name,following_week_matches
+from .core import STORES,blocks,weekly_row,store_name,following_week_matches,week_label
 from .native import NativeSheet,literal
 
 BOOK='1oUojcIXk2GbQfAR20nYpEk6YNx8_Z7999UfZnx7ApPg'
@@ -20,8 +20,8 @@ def shift_formula(formula,old_row,new_row,*,plan=False):
 
 
 def active_rows(rows,h,c,periods):
-    previous=weekly_row(rows,h,c,periods.previous.isocalendar().week)
-    current=weekly_row(rows,h,c,periods.current.isocalendar().week)
+    previous=weekly_row(rows,h,c,week_label(periods.previous))
+    current=weekly_row(rows,h,c,week_label(periods.current))
     end=next((r for r in range(h+2,len(rows)) if value(rows,r,c).strip().casefold()=='неделя'),len(rows))
     numeric=[r for r in range(h+2,end) if value(rows,r,c).strip().isdigit()]
     tail=numeric[-1] if numeric else -1
@@ -47,7 +47,7 @@ def extend_summary(editor,kind,periods):
         rows=editor.refresh();h,c=blocks(rows)[name]
         _,current=active_rows(rows,h,c,periods)
         target=current+1
-        following=str(periods.following.isocalendar().week)
+        following=str(week_label(periods.following))
         if following_week_matches(value(rows,target,c),periods):
             # A user-prepared following week is already present. Preserve it.
             continue
@@ -94,7 +94,7 @@ def fill_summary(editor,kind,periods,metrics,audit=None):
         data=metrics[name]
         mapping=((4,'writeoff'),(6,'revenue')) if dessert else ((2,'procurement'),(4,'writeoff'),(5,'sg'),(6,'osa'),(8,'revenue'),(10,'invoices'))
         # Verify the week anchor immediately before writing each store.
-        if editor.stable_formula(a1(prior,c))!=str(periods.previous.isocalendar().week):
+        if editor.stable_formula(a1(prior,c))!=str(week_label(periods.previous)):
             raise StructureError('Weekly anchor changed')
         for offset,key in mapping:
             cell=a1(prior,c+offset)

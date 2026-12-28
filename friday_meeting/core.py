@@ -79,17 +79,22 @@ def blocks(rows):
     return found
 
 
+def week_label(day):
+    """Workbook weeks start Monday; the week containing January 1 is week 1."""
+    monday=day-dt.timedelta(days=day.weekday())
+    year=(monday+dt.timedelta(days=6)).year
+    first=dt.date(year,1,1)
+    first-=dt.timedelta(days=first.weekday())
+    return (monday-first).days//7+1
+
+
 def following_week_matches(raw, periods):
-    """Keep the user's prepared year-end week 1 after week 52."""
-    label=str(raw).strip()
-    return (label==str(periods.following.isocalendar().week) or
-            (periods.current.isocalendar().week==52 and
-             periods.following.isocalendar().week==53 and label=='1'))
+    return str(raw).strip()==str(week_label(periods.following))
 
 
 def next_row_plan(rows, sheet, store, header, col, periods, dessert=False):
-    current_week = periods.current.isocalendar().week
-    following_week = periods.following.isocalendar().week
+    current_week = week_label(periods.current)
+    following_week = week_label(periods.following)
     r = weekly_row(rows, header, col, current_week)
     if following_week_matches(value(rows, r + 1, col), periods):
         return [], []
@@ -118,7 +123,7 @@ def summary_plan(rows, sheet, periods, metrics, dessert=False):
     changes, blockers = [], []
     for store, (h, c) in blocks(rows).items():
         try:
-            r = weekly_row(rows, h, c, periods.previous.isocalendar().week)
+            r = weekly_row(rows, h, c, week_label(periods.previous))
             data = metrics.get(store, {})
             fields = ((2, 'procurement'), (4, 'writeoff'),
                       (6, 'revenue')) if dessert else ((2, 'procurement'), (4, 'writeoff'),
@@ -132,7 +137,7 @@ def summary_plan(rows, sheet, periods, metrics, dessert=False):
                     changes.append(Change(sheet, store, a1(r, c + offset), format(amount, 'f'),
                                           'refresh_complete_previous_week'))
             if dessert:
-                current = weekly_row(rows, h, c, periods.current.isocalendar().week)
+                current = weekly_row(rows, h, c, week_label(periods.current))
                 if store=='К44':pass
                 elif 'current_procurement' in data:
                     changes.append(Change(sheet, store, a1(current, c + 2),

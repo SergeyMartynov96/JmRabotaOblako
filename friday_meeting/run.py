@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from daily_metrics.core import StructureError,value
 from daily_metrics.io import csv_sheet
-from .core import Periods,blocks
+from .core import Periods,blocks,week_label
 from .writer import BOOK,SHEETS,active_rows,top_blocks,apply
 from .sources import collect
 
@@ -74,7 +74,7 @@ def main():
             notify('✅ Пятничное собрание: таблица заполнена и проверена.\n'
                    'М42, АВ12, Г34, К44, Х76 — все три вкладки.\n'
                    f'Прошлая неделя: {periods.previous:%d.%m}–{(periods.current-dt.timedelta(days=1)):%d.%m}.\n'
-                   f'Следующая неделя №{periods.following.isocalendar().week}: планы и формулы продлены.\n'
+                   f'Следующая неделя №{week_label(periods.following)}: планы и формулы продлены.\n'
                    f'Проверено записей: {result["writes"]}. '
                    f'Готовых ячеек сохранено: {result["preserved_summary_cells"]}. '
                    f'Без данных ТОП оставлено пустыми: {result["missing_top_observations"]}.\n'

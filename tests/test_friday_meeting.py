@@ -337,3 +337,18 @@ class PreparedYearEndWeek(unittest.TestCase):
         editor.paste_text.assert_not_called();editor.copy_to.assert_not_called()
         rows[6][0]='2'
         with self.assertRaises(StructureError):active_rows(rows,0,0,periods)
+
+
+class WorkbookWeekLabels(unittest.TestCase):
+    def test_january_first_belongs_to_workbook_week_one(self):
+        from friday_meeting.core import week_label
+        self.assertEqual(week_label(dt.date(2026,12,21)),52)
+        self.assertEqual(week_label(dt.date(2026,12,28)),1)
+        self.assertEqual(week_label(dt.date(2027,1,4)),2)
+        self.assertEqual(week_label(dt.date(2027,1,1)),1)
+    def test_active_rows_find_week_one_without_touching_previous_year(self):
+        from friday_meeting.writer import active_rows
+        rows=fixture()
+        for h,c in blocks(rows).values():
+            rows[4][c]='52';rows[5][c]='1';rows[6][c]='2'
+        self.assertEqual(active_rows(rows,0,0,Periods.for_day(dt.date(2026,12,28))),(4,5))
