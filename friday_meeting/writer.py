@@ -111,7 +111,7 @@ def fill_summary(editor,kind,periods,metrics,audit=None):
                 continue
             # CSV expected uses display percentage points.
             expected[prior,c+offset]=n*100 if percent else n;count+=1
-        if dessert and name!='К44':
+        if dessert and name!='К44' and 'current_procurement' in data:
             n=data['current_procurement']
             if editor.put_number(current,c+2,n,replace=True):expected[current,c+2]=n;count+=1
             elif audit is not None:audit['preserved_summary_cells']+=1

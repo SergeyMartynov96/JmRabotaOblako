@@ -3,6 +3,10 @@ run-name: Friday meeting (${{ inputs.operation || (github.event_name == 'workflo
 on:
   workflow_dispatch:
     inputs:
+      section:
+        type: choice
+        options: [all, dessert]
+        default: all
       operation:
         type: choice
         options: [preview, apply]
@@ -60,9 +64,10 @@ jobs:
       - name: Test rules and failure paths
         run: python3 -m unittest discover -s tests -q
       - name: Read sources and validate native editor; apply only when explicitly selected
-        run: xvfb-run -a python3 -m friday_meeting.run --operation "$OPERATION"
+        run: xvfb-run -a python3 -m friday_meeting.run --operation "$OPERATION" --section "$SECTION"
         env:
           OPERATION: ${{ needs.gate.outputs.operation }}
+          SECTION: ${{ inputs.section || 'all' }}
       - name: Preserve safe weekly result
         if: always() && hashFiles('friday-result.json') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -78,7 +83,7 @@ jobs:
           path: cycle-receipt.json
           retention-days: 14
       - name: Record verified weekly completion
-        if: success() && needs.gate.outputs.operation == 'apply'
+        if: success() && needs.gate.outputs.operation == 'apply' && (inputs.section == '' || inputs.section == 'all')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: friday-meeting-complete-${{ needs.gate.outputs.day }}

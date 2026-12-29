@@ -358,3 +358,14 @@ class WorkbookWeekLabels(unittest.TestCase):
         for h,c in blocks(rows).values():
             rows[4][c]='52';rows[5][c]='1';rows[6][c]='2'
         self.assertEqual(active_rows(rows,0,0,Periods.for_day(dt.date(2026,12,28))),(4,5))
+
+
+class DessertOnlyRecovery(unittest.TestCase):
+    def test_completed_week_can_refresh_without_current_procurement(self):
+        from friday_meeting.writer import fill_summary
+        from unittest.mock import MagicMock
+        rows=fixture(True);editor=MagicMock();editor.refresh.return_value=rows
+        editor.stable_formula.return_value='48';editor.put_number.return_value=True
+        metrics={name:dict(writeoff=Decimal('2.34'),revenue=12345) for name in STORES}
+        self.assertEqual(fill_summary(editor,'dessert',Periods.for_day(dt.date(2026,12,3)),metrics),10)
+        self.assertTrue(all(call.args[0]==4 for call in editor.put_number.call_args_list))

@@ -11,12 +11,13 @@ from daily_metrics.core import StructureError,value
 from daily_metrics.io import csv_sheet
 from .core import Periods,blocks,week_label
 from .writer import BOOK,SHEETS,active_rows,top_blocks,apply
-from .sources import collect
+from .sources import collect,collect_dessert
 
 
-def preview_structure(periods,reader=csv_sheet):
+def preview_structure(periods,reader=csv_sheet,*,kinds=None):
     counts={}
     for kind,(gid,title) in SHEETS.items():
+        if kinds is not None and kind not in kinds:continue
         rows=reader(BOOK,gid);counts[kind]=len(rows)
         if kind!='tops':
             for name,(h,c) in blocks(rows).items():active_rows(rows,h,c,periods)
@@ -30,16 +31,17 @@ def preview_structure(periods,reader=csv_sheet):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--operation',choices=['preview','apply'],default='preview')
+    parser.add_argument('--section',choices=['all','dessert'],default='all')
     args=parser.parse_args()
     now=dt.datetime.now(ZoneInfo('Asia/Yekaterinburg'))
     periods=Periods.for_day(now.date());started=time.monotonic();phase='структура трёх вкладок'
-    result={'operation':args.operation,'previous_week':periods.previous.isoformat(),
+    result={'operation':args.operation,'section':args.section,'previous_week':periods.previous.isoformat(),
             'current_week':periods.current.isoformat(),'following_week':periods.following.isoformat(),
             'verified':False,'writes':0}
     try:
         if os.getenv('GITHUB_EVENT_NAME')=='schedule' and (now.weekday()!=3 or now.hour<17):
             raise StructureError('Scheduled business window is Thursday after 17:00 Yekaterinburg')
-        preview_structure(periods)
+        preview_structure(periods,kinds=('dessert',) if args.section=='dessert' else None)
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=not bool(os.getenv('DISPLAY')),executable_path=shutil.which('google-chrome'))
@@ -61,8 +63,12 @@ def main():
                     Path('friday-result.json').write_text(json.dumps(result,ensure_ascii=False))
                 def daily_ready(food,tops):
                     if args.operation=='apply':save_stage(('food','tops'),food,{},tops)
-                food,dessert,tops=collect(browser,periods,progress=progress,daily_ready=daily_ready)
-                result['stores_validated']=len(food)
+                if args.section=='dessert':
+                    food,tops={},{}
+                    dessert=collect_dessert(browser,periods,progress=progress)
+                else:
+                    food,dessert,tops=collect(browser,periods,progress=progress,daily_ready=daily_ready)
+                result['stores_validated']=len(dessert) if args.section=='dessert' else len(food)
                 result['top_observations']=len(tops)
                 if args.operation=='apply':
                     save_stage(('dessert',),food,dessert,tops)
@@ -71,8 +77,8 @@ def main():
         if args.operation=='apply':
             phase='итог в Telegram'
             from daily_cycle.run import notify
-            notify('✅ Пятничное собрание: таблица заполнена и проверена.\n'
-                   'М42, АВ12, Г34, К44, Х76 — все три вкладки.\n'
+            notify(('✅ Пятничное собрание: десерты заполнены и проверены.\n' if args.section=='dessert' else '✅ Пятничное собрание: таблица заполнена и проверена.\n')+
+                   ('М42, АВ12, Г34, К44, Х76 — десерты.\n' if args.section=='dessert' else 'М42, АВ12, Г34, К44, Х76 — все три вкладки.\n')+
                    f'Прошлая неделя: {periods.previous:%d.%m}–{(periods.current-dt.timedelta(days=1)):%d.%m}.\n'
                    f'Следующая неделя №{week_label(periods.following)}: планы и формулы продлены.\n'
                    f'Проверено записей: {result["writes"]}. '

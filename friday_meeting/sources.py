@@ -200,3 +200,29 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None,daily_
         dessert[name].update(dessert_metrics(payload))
         print(name+': full seven-day dessert BI validated',flush=True)
     return food,dessert,tops
+
+
+def collect_dessert(browser, periods, *, progress=lambda phase:None):
+    """Recover completed-week BI facts without rereading daily workbooks."""
+    from telegram_reports.session import ReportSUReports
+    from telegram_reports.catalog import ReportCharts
+    from telegram_reports.render import prepare_native_page
+    from daily_metrics.extended_io import BIReports
+    from xk_metrics.sources import transient_browser_error
+    result={}
+    for attempt in range(2):
+        bi=BIReports(browser,ReportSUReports(),browser_login=True)
+        bi.prepare_authenticated_page=lambda page,deadline:prepare_native_page(bi,page,deadline)
+        try:
+            charts=ReportCharts(bi)
+            for name in STORES:
+                if name in result:continue
+                progress('BI десертов '+name+' за полную неделю')
+                _,payload=charts.read('ui2',BRANCHES_BY_NAME[name],periods.previous,periods.current)
+                result[name]=dessert_metrics(payload)
+                print(name+': full seven-day dessert BI validated',flush=True)
+            return result
+        except Exception as exc:
+            if attempt or not transient_browser_error(exc):raise
+            print('Dessert recovery: one fresh session after transport failure',flush=True)
+        finally:bi.close()
