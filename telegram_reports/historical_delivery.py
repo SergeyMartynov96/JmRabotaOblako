@@ -21,7 +21,7 @@ def send_photo(bot,owner,path,caption):
     return True
 
 def compose_three(browser,paths,dest,caption):
-    context=browser.new_context();page=context.new_page(viewport={'width':2200,'height':1200})
+    context=browser.new_context(viewport={'width':2200,'height':1200});page=context.new_page()
     imgs=['data:image/png;base64,'+base64.b64encode(Path(p).read_bytes()).decode() for p in paths]
     document='<html><meta charset="utf-8"><style>body{margin:0;background:white;font:24px Arial}main{padding:18px}h2{font-size:26px;margin:0 0 12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}img{width:100%;display:block}h3{font-size:20px;margin:4px}</style><main><h2>'+html.escape(caption)+'</h2><div class="grid">'
     for title,src in zip(['Списания %','Упущенная выручка %','Продажа блюд'],imgs):

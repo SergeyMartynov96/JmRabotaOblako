@@ -29,12 +29,15 @@ def templates(bi):
         if os.getenv('HISTORICAL_MODE','inspect')=='inspect':
             print(json.dumps({'historical_detail':ident,'title':title,'params':detail.get('params'),'context':detail.get('query_context')},ensure_ascii=False),flush=True)
             continue
-        form=detail.get('form_data') or detail.get('params') or {}
-        if isinstance(form,str):form=json.loads(form)
-        form.update({'slice_id':ident,'time_grain_sqla':'P1D'})
-        if form.get('viz_type')!='echarts_timeseries_bar':raise StructureError('Historical panel is not a bar chart')
-        result.append((form,None))
-        print(json.dumps({'historical_template':ident,'title':title},ensure_ascii=False),flush=True)
+        if not detail.get('query_context'):
+            form=detail.get('form_data') or detail.get('params') or {}
+            if isinstance(form,str):form=json.loads(form)
+            form['slice_id']=ident
+            form['time_grain_sqla']='P1D'
+            detail['query_context']=query_from_renderer(bi,form)
+        result.append(saved_chart(detail))
+        form,query=result[-1]
+        print(json.dumps({'historical_template':ident,'title':title,'viz':form.get('viz_type'),'columns':query['queries'][0].get('columns'),'filters':query['queries'][0].get('filters'),'extras':query['queries'][0].get('extras')},ensure_ascii=False),flush=True)
     return result
 
 def resolve_one(bi,code,needle):
@@ -54,19 +57,6 @@ def resolve_one(bi,code,needle):
     found=sorted({r['title'] for r in rows if isinstance(r.get('title'),str) and needle in address(r['title'])})
     if len(found)!=1:raise StructureError('Historical address missing or ambiguous: '+code)
     return SimpleNamespace(name=code,title=found[0])
-
-def read_legacy(bi,form,branch):
-    import urllib.parse
-    from daily_metrics.extended_io import BI
-    from .http import report_get
-    form=copy.deepcopy(form)
-    form.update({'time_range':f'{START} : {END}','time_grain_sqla':'P1D','extra_form_data':{}})
-    form['adhoc_filters']=[f for f in form.get('adhoc_filters',[]) if f.get('subject')!='title']+[{'expressionType':'SIMPLE','subject':'title','operator':'IN','comparator':[branch.title],'clause':'WHERE','isExtra':True,'isNew':False}]
-    response=report_get(bi.context,BI+'/superset/explore_json/?'+urllib.parse.urlencode({'form_data':json.dumps(form,ensure_ascii=False),'force':'true'}))
-    if response.status!=200:raise StructureError('Historical BI HTTP '+str(response.status))
-    payload=response.json();validate_scope(payload,START,END)
-    if not payload.get('data'):raise StructureError('Historical BI has no rows')
-    return form,{'legacy_payload':payload}
 
 def main():
     if os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('GITHUB_RUN_ATTEMPT','1')!='1':raise StructureError('Use one explicit manual export run')
@@ -94,9 +84,11 @@ def main():
                     paths=[]
                     for i,(form,saved) in enumerate(sources):
                         print(json.dumps({'branch':branch.name,'stage':'query','chart':CHART_IDS[i]},ensure_ascii=False),flush=True)
-                        display,payload=read_legacy(bi,form,branch)
+                        query=constrained_query(form,saved,branch,START,END,DASHBOARD)
+                        payload=bi.api('/api/v1/chart/data',query)
+                        validate_data(payload);validate_scope(payload['result'][0],START,END)
                         path=folder/f'{i}.png'
-                        capture_chart(bi,display,payload,path,1060,440)
+                        capture_chart(bi,query['form_data'],payload,path,1060,440)
                         paths.append(path)
                     photo=folder/'report.png';compose_three(browser,paths,photo,caption)
                     receipt['pending']=branch.name;receipt_path.write_text(json.dumps(receipt))
@@ -108,7 +100,7 @@ def main():
                 except Exception as exc:
                     receipt['errors'].append({'branch':branch.name,'type':type(exc).__name__})
                     receipt_path.write_text(json.dumps(receipt))
-                    print(json.dumps({'branch':branch.name,'export_failed':type(exc).__name__},ensure_ascii=False),flush=True)
+                    print(json.dumps({'branch':branch.name,'export_failed':type(exc).__name__,'location':[(f.name,f.lineno) for f in __import__('traceback').extract_tb(exc.__traceback__)[-3:]]},ensure_ascii=False),flush=True)
         finally:bi.close();browser.close()
     bot.api('sendMessage',{'chat_id':owner,'text':'Исторический BI: отправлено '+str(len(receipt['accepted']))+'/10. '+('Все скриншоты отправлены.' if not receipt['errors'] else 'Не завершены: '+', '.join(e['branch'] for e in receipt['errors']))})
     if receipt['errors']:raise StructureError('Historical export incomplete; see technical receipt')
