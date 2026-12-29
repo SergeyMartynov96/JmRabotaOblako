@@ -11,11 +11,15 @@ from .session import ReportSUReports,report_bi
 from .transport import BotClient,decrypt_recipient,BotError
 from .historical_core import START,END,resolve_titles
 from .historical_delivery import compose_three,send_photo
+from .security import bounded_bi_operation
+from daily_metrics.extended_io import BIReports
+from .render import prepare_native_page
 
 DASHBOARD=241
 CHART_IDS=[]
 EXPECTED=('Списания %','Упущенная выручка %','Продажа блюд')
 
+@bounded_bi_operation
 def templates(bi):
     result=[]
     for title,ident in zip(EXPECTED,(4402,4404,4406)):
@@ -54,7 +58,8 @@ def main():
     receipt_path=Path('historical-receipt.json')
     with sync_playwright() as pw,tempfile.TemporaryDirectory(prefix='historical-') as root:
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
-        bi=report_bi(browser,ReportSUReports())
+        bi=BIReports(browser,ReportSUReports(),browser_login=True)
+        bi.prepare_authenticated_page=lambda page,deadline:prepare_native_page(bi,page,deadline)
         try:
             sources=templates(bi)
             if os.getenv('HISTORICAL_MODE','inspect')=='inspect':return
