@@ -8,14 +8,16 @@ def main():
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
         bi=report_bi(browser,ReportSUReports())
         try:
-            dashboards=bi.api('/api/v1/dashboard/?q=(page_size:100)')['result']
-            selected=[]
-            for d in dashboards:
-                title=d.get('dashboard_title','')
-                if 'списан' in title.casefold():
-                    selected.append(d['id']);print(json.dumps({'dashboard':d['id'],'title':title},ensure_ascii=False),flush=True)
-            for ident in selected:
+            from daily_metrics.extended_io import SU,BI_INDEX
+            import re,html
+            bi.authenticate()
+            response=bi.context.request.get(SU+BI_INDEX,timeout=180000)
+            document=response.text()
+            print(json.dumps({'su_bi_links':re.findall(r'.{0,80}(?:dashboard/|Списания|списания).{0,160}',html.unescape(document))[:35]},ensure_ascii=False),flush=True)
+            selected={37,241}
+            selected.update(int(x) for x in re.findall(r'dashboard/(\d+)',document))
+            for ident in sorted(selected):
                 for c in bi.api(f'/api/v1/dashboard/{ident}/charts')['result']:
-                    print(json.dumps({'dashboard':ident,'chart':c.get('id'),'title':c.get('slice_name'),'form':c.get('form_data')},ensure_ascii=False),flush=True)
+                    print(json.dumps({'dashboard':ident,'chart':c.get('id'),'title':c.get('slice_name')},ensure_ascii=False),flush=True)
         finally:bi.close();browser.close()
 if __name__=='__main__':main()
