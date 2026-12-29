@@ -61,7 +61,7 @@ def main():
     receipt_path.write_text(json.dumps(receipt))
     with sync_playwright() as pw,tempfile.TemporaryDirectory(prefix='historical-') as root:
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
-        bi=BIReports(browser,ReportSUReports(),browser_login=True)
+        bi=BIReports(browser,ReportSUReports())
         bi.prepare_authenticated_page=lambda page,deadline:prepare_native_page(bi,page,deadline)
         try:
             sources=templates(bi)
