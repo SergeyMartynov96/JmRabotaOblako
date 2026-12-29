@@ -125,8 +125,6 @@ def dessert_metrics(payload):
 def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None,daily_ready=lambda food,tops:None):
     """Cache each source once; perform all store operations sequentially."""
     from .native import NativeSheet,literal
-    from telegram_reports.session import report_bi,ReportSUReports
-    from telegram_reports.catalog import ReportCharts
     cached={}
     def read(b,g):
         if (b,g) not in cached:cached[b,g]=reader(b,g)
@@ -191,14 +189,8 @@ def collect(browser,periods,*,reader=csv_sheet,progress=lambda phase:None,daily_
         else:dessert[name]={}  # K44 procurement deliberately skipped.
         print(name+': daily sources validated',flush=True)
     daily_ready(food,tops)
-    client=ReportSUReports()
-    bi=report_bi(browser,client)
-    charts=ReportCharts(bi)
-    for name in STORES:
-        progress('BI десертов '+name+' за полную неделю')
-        _,payload=charts.read('ui2',BRANCHES_BY_NAME[name],periods.previous,periods.current)
-        dessert[name].update(dessert_metrics(payload))
-        print(name+': full seven-day dessert BI validated',flush=True)
+    recovered=collect_dessert(browser,periods,progress=progress)
+    for name in STORES:dessert[name].update(recovered[name])
     return food,dessert,tops
 
 
