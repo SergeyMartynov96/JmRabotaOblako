@@ -12,20 +12,30 @@ from .transport import BotClient,decrypt_recipient,BotError
 from .historical_core import START,END,resolve_titles
 from .historical_delivery import compose_three,send_photo
 
-# Set only from the read-only inspection of the requested old dashboard.
-DASHBOARD=None
-CHART_IDS=()
+DASHBOARD=241
+CHART_IDS=[]
+EXPECTED=('Списания %','Упущенная выручка %','Продажа блюд')
 
 def templates(bi):
-    if not DASHBOARD or len(CHART_IDS)!=3:raise StructureError('Historical chart identities not verified')
+    layout=bi.api('/api/v1/dashboard/241')['result'].get('position_json')
+    if isinstance(layout,str):layout=json.loads(layout)
+    groups=[n for n in layout.values() if isinstance(n,dict) and n.get('type')=='TABS' and n.get('parents')==['ROOT_ID','GRID_ID']]
+    if len(groups)!=1:raise StructureError('Old dashboard top-level tabs ambiguous')
+    first=groups[0]['children'][0]
     result=[]
-    for ident in CHART_IDS:
+    for title in EXPECTED:
+        found=[n for n in layout.values() if isinstance(n,dict) and n.get('type')=='CHART' and first in n.get('parents',[]) and n.get('meta',{}).get('sliceName','').strip()==title]
+        if len(found)!=1:raise StructureError('First-tab historical chart ambiguous: '+title)
+        ident=found[0]['meta']['chartId'];CHART_IDS.append(ident)
         detail=bi.api(f'/api/v1/chart/{ident}')['result'];detail['id']=ident
+        if detail.get('slice_name','').strip()!=title:raise StructureError('Historical chart title changed')
         if not detail.get('query_context'):
             form=detail.get('form_data') or detail.get('params') or {}
             if isinstance(form,str):form=json.loads(form)
             detail['query_context']=query_from_renderer(bi,form)
         result.append(saved_chart(detail))
+        form,query=result[-1]
+        print(json.dumps({'historical_template':ident,'title':title,'viz':form.get('viz_type'),'columns':query['queries'][0].get('columns'),'filters':query['queries'][0].get('filters'),'extras':query['queries'][0].get('extras')},ensure_ascii=False),flush=True)
     return result
 
 def stores(bi,template):
@@ -50,7 +60,9 @@ def main():
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
         bi=report_bi(browser,ReportSUReports())
         try:
-            sources=templates(bi);branches=stores(bi,sources[0])
+            sources=templates(bi)
+            if os.getenv('HISTORICAL_MODE','inspect')=='inspect':return
+            branches=stores(bi,sources[0])
             for branch in branches:
                 caption=branch.name+' • 30.12.2025–13.01.2026 • по дням'
                 try:
