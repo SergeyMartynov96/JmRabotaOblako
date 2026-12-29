@@ -22,7 +22,7 @@ EXPECTED=('Списания %','Упущенная выручка %','Прода
 @bounded_bi_operation
 def templates(bi):
     result=[]
-    for title,ident in zip(EXPECTED,(4402,4404,4406)):
+    for title,ident in zip(EXPECTED,(4405,4404,4406)):
         CHART_IDS.append(ident)
         detail=bi.api(f'/api/v1/chart/{ident}')['result'];detail['id']=ident
         if detail.get('slice_name','').strip()!=title:raise StructureError('Historical chart title changed')
@@ -32,6 +32,8 @@ def templates(bi):
         if not detail.get('query_context'):
             form=detail.get('form_data') or detail.get('params') or {}
             if isinstance(form,str):form=json.loads(form)
+            form['slice_id']=ident
+            form['time_grain_sqla']='P1D'
             detail['query_context']=query_from_renderer(bi,form)
         result.append(saved_chart(detail))
         form,query=result[-1]
@@ -56,6 +58,7 @@ def main():
     owner=decrypt_recipient(bot._token,me['id'],json.loads(BINDING.read_text()))
     receipt={'period':['2025-12-30','2026-01-13'],'accepted':[],'errors':[]}
     receipt_path=Path('historical-receipt.json')
+    receipt_path.write_text(json.dumps(receipt))
     with sync_playwright() as pw,tempfile.TemporaryDirectory(prefix='historical-') as root:
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
         bi=BIReports(browser,ReportSUReports(),browser_login=True)
