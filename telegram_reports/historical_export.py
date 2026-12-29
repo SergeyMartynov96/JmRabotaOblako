@@ -17,18 +17,14 @@ CHART_IDS=[]
 EXPECTED=('Списания %','Упущенная выручка %','Продажа блюд')
 
 def templates(bi):
-    layout=bi.api('/api/v1/dashboard/241')['result'].get('position_json')
-    if isinstance(layout,str):layout=json.loads(layout)
-    groups=[n for n in layout.values() if isinstance(n,dict) and n.get('type')=='TABS' and n.get('parents')==['ROOT_ID','GRID_ID']]
-    if len(groups)!=1:raise StructureError('Old dashboard top-level tabs ambiguous')
-    first=groups[0]['children'][0]
     result=[]
-    for title in EXPECTED:
-        found=[n for n in layout.values() if isinstance(n,dict) and n.get('type')=='CHART' and first in n.get('parents',[]) and n.get('meta',{}).get('sliceName','').strip()==title]
-        if len(found)!=1:raise StructureError('First-tab historical chart ambiguous: '+title)
-        ident=found[0]['meta']['chartId'];CHART_IDS.append(ident)
+    for title,ident in zip(EXPECTED,(4402,4404,4406)):
+        CHART_IDS.append(ident)
         detail=bi.api(f'/api/v1/chart/{ident}')['result'];detail['id']=ident
         if detail.get('slice_name','').strip()!=title:raise StructureError('Historical chart title changed')
+        if os.getenv('HISTORICAL_MODE','inspect')=='inspect':
+            print(json.dumps({'historical_detail':ident,'title':title,'params':detail.get('params'),'context':detail.get('query_context')},ensure_ascii=False),flush=True)
+            continue
         if not detail.get('query_context'):
             form=detail.get('form_data') or detail.get('params') or {}
             if isinstance(form,str):form=json.loads(form)
