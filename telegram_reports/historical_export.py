@@ -29,28 +29,44 @@ def templates(bi):
         if os.getenv('HISTORICAL_MODE','inspect')=='inspect':
             print(json.dumps({'historical_detail':ident,'title':title,'params':detail.get('params'),'context':detail.get('query_context')},ensure_ascii=False),flush=True)
             continue
-        if not detail.get('query_context'):
-            form=detail.get('form_data') or detail.get('params') or {}
-            if isinstance(form,str):form=json.loads(form)
-            form['slice_id']=ident
-            form['time_grain_sqla']='P1D'
-            detail['query_context']=query_from_renderer(bi,form)
-        result.append(saved_chart(detail))
-        form,query=result[-1]
-        print(json.dumps({'historical_template':ident,'title':title,'viz':form.get('viz_type'),'columns':query['queries'][0].get('columns'),'filters':query['queries'][0].get('filters'),'extras':query['queries'][0].get('extras')},ensure_ascii=False),flush=True)
+        form=detail.get('form_data') or detail.get('params') or {}
+        if isinstance(form,str):form=json.loads(form)
+        form.update({'slice_id':ident,'time_grain_sqla':'P1D'})
+        if form.get('viz_type')!='echarts_timeseries_bar':raise StructureError('Historical panel is not a bar chart')
+        result.append((form,None))
+        print(json.dumps({'historical_template':ident,'title':title},ensure_ascii=False),flush=True)
     return result
 
-def stores(bi,template):
-    form,saved=template;query=copy.deepcopy(saved)
-    if len(query['queries'])!=1:raise StructureError('Expected one title query')
-    q=query['queries'][0]
-    q.update({'time_range':f'{START} : {END}','columns':['title'],
-        'metrics':[{'expressionType':'SQL','sqlExpression':'COUNT(*)','label':'rows','optionName':'metric_historical_rows'}],
-        'filters':[],'post_processing':[],'orderby':[],'row_limit':10000,'is_timeseries':False})
-    q['extras']={**q.get('extras',{}),'time_grain_sqla':None}
-    query.update({'force':True,'result_format':'json','result_type':'full','form_data':form})
-    rows=validate_data(bi.api('/api/v1/chart/data',query))
-    return resolve_titles(sorted({r['title'] for r in rows if isinstance(r.get('title'),str)}))
+def resolve_one(bi,code,needle):
+    from daily_metrics.config import BRANCHES
+    from xk_metrics.config import STORES as XK
+    from types import SimpleNamespace
+    from .historical_core import address
+    known={b.name:b.title for b in BRANCHES}
+    known['К44']=XK['К44'].branch.title
+    if code in known:return SimpleNamespace(name=code,title=known[code])
+    q={'datasource':{'id':4073,'type':'table'},'force':True,'result_format':'json','result_type':'full',
+       'queries':[{'time_range':f'{START} : {END}','granularity':'date','columns':['title'],
+       'metrics':[{'expressionType':'SQL','sqlExpression':'COUNT(*)','label':'rows','optionName':'metric_hist_rows'}],
+       'filters':[],'extras':{},'orderby':[],'row_limit':10000,'post_processing':[]}],
+       'form_data':{'datasource':'4073__table'}}
+    rows=validate_data(bi.api('/api/v1/chart/data',q))
+    found=sorted({r['title'] for r in rows if isinstance(r.get('title'),str) and needle in address(r['title'])})
+    if len(found)!=1:raise StructureError('Historical address missing or ambiguous: '+code)
+    return SimpleNamespace(name=code,title=found[0])
+
+def read_legacy(bi,form,branch):
+    import urllib.parse
+    from daily_metrics.extended_io import BI
+    from .http import report_get
+    form=copy.deepcopy(form)
+    form.update({'time_range':f'{START} : {END}','time_grain_sqla':'P1D','extra_form_data':{}})
+    form['adhoc_filters']=[f for f in form.get('adhoc_filters',[]) if f.get('subject')!='title']+[{'expressionType':'SIMPLE','subject':'title','operator':'IN','comparator':[branch.title],'clause':'WHERE','isExtra':True,'isNew':False}]
+    response=report_get(bi.context,BI+'/superset/explore_json/?'+urllib.parse.urlencode({'form_data':json.dumps(form,ensure_ascii=False),'force':'true'}))
+    if response.status!=200:raise StructureError('Historical BI HTTP '+str(response.status))
+    payload=response.json();validate_scope(payload,START,END)
+    if not payload.get('data'):raise StructureError('Historical BI has no rows')
+    return form,{'legacy_payload':payload}
 
 def main():
     if os.getenv('GITHUB_ACTIONS')!='true' or os.getenv('GITHUB_RUN_ATTEMPT','1')!='1':raise StructureError('Use one explicit manual export run')
@@ -66,19 +82,21 @@ def main():
         try:
             sources=templates(bi)
             if os.getenv('HISTORICAL_MODE','inspect')=='inspect':return
-            branches=stores(bi,sources[0])
-            for branch in branches:
+            from .historical_core import STORES
+            branches=STORES
+            for code,needle in branches:
+                from types import SimpleNamespace
+                branch=SimpleNamespace(name=code)
                 caption=branch.name+' • 30.12.2025–13.01.2026 • по дням'
                 try:
+                    branch=resolve_one(bi,code,needle)
                     folder=Path(root)/branch.name.replace('/','_');folder.mkdir()
                     paths=[]
                     for i,(form,saved) in enumerate(sources):
                         print(json.dumps({'branch':branch.name,'stage':'query','chart':CHART_IDS[i]},ensure_ascii=False),flush=True)
-                        query=constrained_query(form,saved,branch,START,END,DASHBOARD)
-                        payload=bi.api('/api/v1/chart/data',query)
-                        validate_data(payload);validate_scope(payload['result'][0],START,END)
+                        display,payload=read_legacy(bi,form,branch)
                         path=folder/f'{i}.png'
-                        capture_chart(bi,query['form_data'],payload,path,1060,440)
+                        capture_chart(bi,display,payload,path,1060,440)
                         paths.append(path)
                     photo=folder/'report.png';compose_three(browser,paths,photo,caption)
                     receipt['pending']=branch.name;receipt_path.write_text(json.dumps(receipt))
