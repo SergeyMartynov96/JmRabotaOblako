@@ -82,9 +82,9 @@ def main():
                    f'Прошлая неделя: {periods.previous:%d.%m}–{(periods.current-dt.timedelta(days=1)):%d.%m}.\n'
                    f'Следующая неделя №{week_label(periods.following)}: планы и формулы продлены.\n'
                    f'Проверено записей: {result["writes"]}. '
-                   f'Готовых ячеек сохранено: {result["preserved_summary_cells"]}. '
-                   f'Без данных ТОП оставлено пустыми: {result["missing_top_observations"]}.\n'
-                   'Закуп десертов К44 пропущен по договорённости.\n'
+                   f'Готовых ячеек сохранено: {result["preserved_summary_cells"]}.\n'+
+                   (f'Без данных ТОП оставлено пустыми: {result["missing_top_observations"]}.\n'
+                    'Закуп десертов К44 пропущен по договорённости.\n' if args.section=='all' else '')+
                    f'https://docs.google.com/spreadsheets/d/{BOOK}/edit', 'friday',now.date())
     except Exception as exc:
         result['error_type']=type(exc).__name__
