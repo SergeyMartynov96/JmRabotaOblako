@@ -8,16 +8,11 @@ def main():
         browser=pw.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
         bi=report_bi(browser,ReportSUReports())
         try:
-            from daily_metrics.extended_io import SU,BI_INDEX
-            import re,html
             bi.authenticate()
-            response=bi.context.request.get(SU+BI_INDEX,timeout=180000)
-            document=response.text()
-            print(json.dumps({'su_bi_links':re.findall(r'.{0,80}(?:dashboard/|Списания|списания).{0,160}',html.unescape(document))[:35]},ensure_ascii=False),flush=True)
-            selected={37,241}
-            selected.update(int(x) for x in re.findall(r'dashboard/(\d+)',document))
-            for ident in sorted(selected):
-                for c in bi.api(f'/api/v1/dashboard/{ident}/charts')['result']:
-                    print(json.dumps({'dashboard':ident,'chart':c.get('id'),'title':c.get('slice_name')},ensure_ascii=False),flush=True)
+            detail=bi.api('/api/v1/dashboard/241')['result']
+            print(json.dumps({'layout':detail.get('position_json')},ensure_ascii=False),flush=True)
+            for c in bi.api('/api/v1/dashboard/241/charts')['result']:
+                if c.get('slice_name') in ('Списания %','Упущенная выручка %','Продажа блюд'):
+                    print(json.dumps({'selected_chart':c},ensure_ascii=False),flush=True)
         finally:bi.close();browser.close()
 if __name__=='__main__':main()
